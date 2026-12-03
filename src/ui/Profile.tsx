@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { parseState, serializeState } from '../domain/storage';
 import { useStore } from '../state/store';
 
 type Theme = 'h2-light' | 'h2-dark' | 'h2-contrast';
@@ -20,8 +21,39 @@ const EXPERIENCE_LABELS: Record<string, string> = {
 };
 
 export function Profile() {
-  const { state, reset } = useStore();
+  const { state, reset, importState } = useStore();
   const profile = state.profile;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+
+  function exportBackup() {
+    const blob = new Blob([serializeState(state)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `traningsapp-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupMsg('Backup als JSON heruntergeladen.');
+  }
+
+  function onImportFile(ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = parseState(String(reader.result ?? ''));
+      if (parsed) {
+        importState(parsed);
+        setBackupMsg('Backup erfolgreich importiert.');
+      } else {
+        setBackupMsg('Import fehlgeschlagen — Datei ist kein gültiges Backup.');
+      }
+    };
+    reader.onerror = () => setBackupMsg('Import fehlgeschlagen — Datei nicht lesbar.');
+    reader.readAsText(file);
+    ev.target.value = '';
+  }
   const [theme, setTheme] = useState<Theme>(
     () => (document.documentElement.dataset.theme as Theme) || 'h2-light',
   );
@@ -73,6 +105,23 @@ export function Profile() {
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="card mb-5">
+        <h2 className="text-lg font-semibold mb-2">Backup</h2>
+        <p className="text-sm text-base-content/70 mb-4">
+          Sichere Profil, Plan und kompletten Trainingsverlauf als JSON-Datei — jederzeit wieder importierbar.
+        </p>
+        <div className="flex gap-2 flex-wrap">
+          <button type="button" className="btn-3d" onClick={exportBackup}>
+            Backup exportieren
+          </button>
+          <button type="button" className="btn-3d btn-3d--outline" onClick={() => fileRef.current?.click()}>
+            Backup importieren
+          </button>
+          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} aria-label="Backup-Datei wählen" />
+        </div>
+        {backupMsg && <p className="mt-3 text-sm" role="status">{backupMsg}</p>}
       </div>
 
       <div className="card card--tinted">

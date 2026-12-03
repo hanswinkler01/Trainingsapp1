@@ -25,3 +25,27 @@ export function resetState(storage: Pick<Storage, 'removeItem'> = window.localSt
   storage.removeItem(STORAGE_KEY);
   return defaultState();
 }
+
+/** Serialisiert den State als JSON-String (Backup). */
+export function serializeState(state: AppState): string {
+  return JSON.stringify(state, null, 2);
+}
+
+/** Parst und validiert ein Backup. Liefert null bei ungültigen Daten. */
+export function parseState(json: string): AppState | null {
+  try {
+    const parsed = JSON.parse(json) as Partial<AppState>;
+    if (parsed.version !== 1) return null;
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    return {
+      version: 1,
+      overrides: parsed.overrides ?? {},
+      profile: parsed.profile ?? null,
+      plan: parsed.plan ?? null,
+      completed: Array.isArray(parsed.completed) ? parsed.completed : [],
+      measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
+    };
+  } catch {
+    return null;
+  }
+}

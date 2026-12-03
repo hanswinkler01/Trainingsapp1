@@ -8,6 +8,7 @@ type Action =
   | { type: 'workout'; workout: CompletedWorkout }
   | { type: 'measurement'; measurement: Measurement }
   | { type: 'override'; date: string; planDayIndex: number | null }
+  | { type: 'import'; state: AppState }
   | { type: 'reset' };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -24,6 +25,8 @@ function reducer(state: AppState, action: Action): AppState {
       else overrides[action.date] = action.planDayIndex;
       return { ...state, overrides };
     }
+    case 'import':
+      return action.state;
     case 'reset':
       return resetState();
   }
@@ -35,6 +38,7 @@ interface Store {
   completeWorkout: (workout: CompletedWorkout) => void;
   addMeasurement: (measurement: Measurement) => void;
   setOverride: (date: string, planDayIndex: number | null) => void;
+  importState: (state: AppState) => void;
   reset: () => void;
 }
 
@@ -54,6 +58,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       completeWorkout: (workout) => dispatch({ type: 'workout', workout }),
       addMeasurement: (measurement) => dispatch({ type: 'measurement', measurement }),
       setOverride: (date, planDayIndex) => dispatch({ type: 'override', date, planDayIndex }),
+      importState: (state) => dispatch({ type: 'import', state }),
       reset: () => dispatch({ type: 'reset' }),
     }),
     [state],
