@@ -17,24 +17,17 @@
   }
 }
 
-/* MCI-Design (gemessen an mcisolutions.de): dunkler Grund, Montserrat, lila Akzent */
-[data-theme='mci'] {
-  color-scheme: dark;
-  --p: #8b5cf6; --pf: #a78bfa; --pc: #ffffff;
-  --s: #26262e; --sf: #32323c; --sc: #f0f0f0;
-  --a: #f0f0f0; --af: #0e0e10; --ac: #0e0e10;
-  --n: #f0f0f0; --nf: #0e0e10; --nc: #0e0e10;
-  --b1: #17171b; --b2: #0e0e10; --b3: #3a3a44; --bc: #f0f0f0;
-  --in: #8a8a96; --inc: #f0f0f0;
-  --su: #22c55e; --suc: #0e0e10;
-  --wa: #f59e0b; --wac: #0e0e10;
-  --er: #ef4444; --erc: #ffffff;
-  --rounded-box: 1rem;
-  --rounded-btn: 0.625rem;
-  --rounded-badge: 9999px;
-}
+/* MCI-Design: Font override (Farben kommen als DaisyUI-Theme 'mci' aus tailwind.config.cjs) */
 [data-theme='mci'] body {
   font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+}
+[data-theme='mci'] .card--tinted {
+  background: color-mix(in srgb, var(--p) 14%, var(--b1));
+  border-color: color-mix(in srgb, var(--p) 35%, var(--b3));
+}
+[data-theme='mci'] .badge-soft {
+  background: color-mix(in srgb, var(--p) 18%, var(--b1));
+  color: var(--pf);
 }
 [data-theme='mci'] h1,
 [data-theme='mci'] h2,
