@@ -1,8 +1,29 @@
 import { useState } from 'react';
 import { summarize, workoutDates } from '../domain/stats';
+import { epleyOneRepMax, strengthLevelFor, type Lift } from '../domain/strength';
+import { EXERCISES } from '../domain/exercises';
 import { toISODate } from '../domain/planGenerator';
 import { useStore } from '../state/store';
 import { IconFlame, IconStats } from './icons';
+
+const LIFT_EXERCISES: { lift: Lift; label: string; ids: string[] }[] = [
+  { lift: 'bench', label: 'Bankdrücken', ids: ['barbell_bench', 'db_press', 'machine_chest_press'] },
+  { lift: 'squat', label: 'Kniebeuge', ids: ['barbell_squat', 'goblet_squat', 'leg_press', 'squat'] },
+  { lift: 'deadlift', label: 'Kreuzheben', ids: ['romanian_deadlift', 'barbell_row'] },
+];
+
+/** Bestes e1RM je Lift aus dem Verlauf. */
+function bestE1rm(state: ReturnType<typeof useStore>['state'], ids: string[]): number {
+  let best = 0;
+  for (const w of state.completed) {
+    for (const id of ids) {
+      for (const set of w.sets[id] ?? []) {
+        best = Math.max(best, epleyOneRepMax(set.weightKg, set.reps));
+      }
+    }
+  }
+  return Math.round(best * 10) / 10;
+}
 
 export function Progress() {
   const { state, addMeasurement } = useStore();
@@ -47,6 +68,33 @@ export function Progress() {
           <p className="font-mono text-3xl font-semibold">{(stats.totalTonnageKg / 1000).toFixed(1)}t</p>
           <p className="text-sm text-base-content/70">Tonnage bewegt gesamt</p>
         </div>
+      </div>
+
+      <div className="card mb-5">
+        <h2 className="text-lg font-semibold mb-3">Kraftlevel (e1RM vs. Körpergewicht)</h2>
+        {(() => {
+          const lastWeight = [...state.measurements].sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg ?? 0;
+          return (
+            <ul className="flex flex-col gap-2">
+              {LIFT_EXERCISES.map(({ lift, label, ids }) => {
+                const e1rm = bestE1rm(state, ids);
+                if (e1rm <= 0) return null;
+                const level = strengthLevelFor(lift, e1rm, lastWeight);
+                return (
+                  <li key={lift} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-medium">{label}</span>
+                    <span className="font-mono text-base-content/70">{e1rm} kg e1RM</span>
+                    <span className="badge badge-soft font-mono">{level}{lastWeight > 0 ? ` (${(e1rm / lastWeight).toFixed(2)}×KG)` : ''}</span>
+                  </li>
+                );
+              })}
+              {state.completed.length === 0 && <li className="text-base-content/70">Noch keine Daten — trainiere zuerst.</li>}
+            </ul>
+          );
+        })()}
+        {state.measurements.length === 0 && (
+          <p className="mt-2 text-xs text-base-content/60">Tipp: Körpergewicht unten eintragen für aussagekräftige Level.</p>
+        )}
       </div>
 
       <div className="card mb-5">

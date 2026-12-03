@@ -1,3 +1,5 @@
+import { EXERCISES } from './exercises';
+import { progressionStepKg } from './strength';
 import type { CompletedWorkout, Plan, PlanDay, PlanExercise } from './types';
 
 export type AdjustmentKind = 'increase' | 'decrease' | 'maintain';
@@ -10,7 +12,7 @@ export interface ExerciseAdjustment {
   note: string;
 }
 
-/** Gewichtsschritt für progressive Überlastung. */
+/** Gewichtsschritt für progressive Überlastung (Fallback, datenbasiert siehe strength.ts). */
 export const PROGRESSION_STEP_KG = 2.5;
 /** Anteil erreichter Wdh, ab dem gesteigert wird (alle Sätze am oberen Ziel). */
 const INCREASE_THRESHOLD = 1.0;
@@ -54,6 +56,7 @@ export function lastPerformanceByExercise(completed: CompletedWorkout[]): Map<st
 export function recommendForExercise(
   pe: PlanExercise,
   perf: ExercisePerformance | undefined,
+  stepKg: number = PROGRESSION_STEP_KG,
 ): ExerciseAdjustment {
   if (!perf || perf.setsLogged === 0) {
     return {
@@ -68,16 +71,16 @@ export function recommendForExercise(
     return {
       exerciseId: pe.exerciseId,
       kind: 'increase',
-      suggestedWeightKg: PROGRESSION_STEP_KG,
-      note: `Alle Sätze im Ziel erreicht — ${PROGRESSION_STEP_KG} kg mehr empfohlen.`,
+      suggestedWeightKg: stepKg,
+      note: `Alle Sätze im Ziel erreicht — ${stepKg} kg mehr empfohlen.`,
     };
   }
   if (ratio < DECREASE_THRESHOLD * (pe.targetReps[0] / pe.targetReps[1])) {
     return {
       exerciseId: pe.exerciseId,
       kind: 'decrease',
-      suggestedWeightKg: PROGRESSION_STEP_KG,
-      note: 'Ziel-Wdh nicht erreicht — Gewicht reduzieren oder Satzpause verlängern.',
+      suggestedWeightKg: stepKg,
+      note: `Ziel-Wdh nicht erreicht — ${stepKg} kg weniger oder Satzpause verlängern.`,
     };
   }
   return {
@@ -91,7 +94,11 @@ export function recommendForExercise(
 /** Empfehlungen für einen ganzen Plan-Tag. */
 export function recommendForDay(day: PlanDay, completed: CompletedWorkout[]): ExerciseAdjustment[] {
   const perf = lastPerformanceByExercise(completed);
-  return day.exercises.map((pe) => recommendForExercise(pe, perf.get(pe.exerciseId)));
+  return day.exercises.map((pe) => {
+    const ex = EXERCISES.find((e) => e.id === pe.exerciseId);
+    const step = ex ? progressionStepKg(ex.muscleGroups, ex.equipment) : PROGRESSION_STEP_KG;
+    return recommendForExercise(pe, perf.get(pe.exerciseId), step);
+  });
 }
 
 /** Zählt, wie viele Workouts bereits geloggt sind (Reifegrad des Algorithmus). */

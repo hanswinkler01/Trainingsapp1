@@ -1,0 +1,24 @@
+# ADR 001: Datenquellen für den adaptiven Algorithmus
+
+**Status:** akzeptiert · **Datum:** 2026-12-03
+
+## Kontext
+Der Plan-Algorithmus (Split-Wahl, Volumen, Progression) braucht empirische Grundlagen
+statt Bauchgefühl.
+
+## Entscheidung
+Heuristiken werden an folgenden öffentlichen Daten kalibriert:
+
+| Quelle | Daten | Verwendung |
+|---|---|---|
+| SisuLift-Analyse (111.572 Sätze, 566 Lifters, anonymisiert) | Bench +4 % e1RM/8 Wo, Beine +7–10 %/8 Wo; kleinster Schritt 2,5 kg (Langhantel), 1–2 kg (Kurzhantel) | `progressionStepKg` in `src/domain/strength.ts` |
+| OpenPowerlifting (public domain, gitlab.com/openpowerlifting/opl-data) | Kraftstandards nach Körpergewicht: Bench Beginner 0,5×KG, Squat 0,75×KG, Deadlift 1,0×KG | `strengthLevelFor` / `STRENGTH_STANDARDS` |
+| Schoenfeld (2017) Meta-Analyse | 10–20 Sätze/Muskel/Woche | `weeklyVolumeFor` (10/16/20) |
+| Epley-Formel | e1RM = kg × (1 + Wdh/30) | `epleyOneRepMax` |
+| MCI-App: öffentliche Reviews (Apple-RSS) + FAQ | Pain Points (Verschiebbarkeit, Verletzungen), Tonnage-Definition | Features + Metriken |
+| Eigene alte App (Training Tracker PWA) | localStorage-Verlauf des Nutzers | Legacy-Import |
+
+## Konsequenzen
+- Progression ist differenziert: Beine schneller, Kurzhantel feinere Schritte.
+- Kraftlevel-Anzeige im Fortschritt (e1RM vs. Körpergewicht).
+- Keine personenbezogenen Fremddaten — nur Aggregate/Standards.
