@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isLegacyFormat, parseLegacySessions } from '../domain/legacyImport';
 import { parseState, serializeState } from '../domain/storage';
 import { useStore } from '../state/store';
 
@@ -21,7 +22,7 @@ const EXPERIENCE_LABELS: Record<string, string> = {
 };
 
 export function Profile() {
-  const { state, reset, importState } = useStore();
+  const { state, reset, importState, importLegacy } = useStore();
   const profile = state.profile;
   const fileRef = useRef<HTMLInputElement>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
@@ -42,12 +43,19 @@ export function Profile() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const parsed = parseState(String(reader.result ?? ''));
+      const text = String(reader.result ?? '');
+      if (isLegacyFormat(text)) {
+        const workouts = parseLegacySessions(text);
+        importLegacy(workouts);
+        setBackupMsg(`Importiert: ${workouts.length} alte Trainingseinträge.`);
+        return;
+      }
+      const parsed = parseState(text);
       if (parsed) {
         importState(parsed);
         setBackupMsg('Backup erfolgreich importiert.');
       } else {
-        setBackupMsg('Import fehlgeschlagen — Datei ist kein gültiges Backup.');
+        setBackupMsg('Import fehlgeschlagen — Datei ist weder Backup noch alter Verlauf.');
       }
     };
     reader.onerror = () => setBackupMsg('Import fehlgeschlagen — Datei nicht lesbar.');
@@ -117,7 +125,7 @@ export function Profile() {
             Backup exportieren
           </button>
           <button type="button" className="btn-3d btn-3d--outline" onClick={() => fileRef.current?.click()}>
-            Backup importieren
+            Backup / alten Verlauf importieren
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} aria-label="Backup-Datei wählen" />
         </div>

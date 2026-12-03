@@ -9,6 +9,7 @@ type Action =
   | { type: 'measurement'; measurement: Measurement }
   | { type: 'override'; date: string; planDayIndex: number | null }
   | { type: 'import'; state: AppState }
+  | { type: 'importLegacy'; workouts: CompletedWorkout[] }
   | { type: 'reset' };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -27,6 +28,8 @@ function reducer(state: AppState, action: Action): AppState {
     }
     case 'import':
       return action.state;
+    case 'importLegacy':
+      return { ...state, completed: [...state.completed, ...action.workouts] };
     case 'reset':
       return resetState();
   }
@@ -39,6 +42,7 @@ interface Store {
   addMeasurement: (measurement: Measurement) => void;
   setOverride: (date: string, planDayIndex: number | null) => void;
   importState: (state: AppState) => void;
+  importLegacy: (workouts: CompletedWorkout[]) => void;
   reset: () => void;
 }
 
@@ -59,6 +63,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addMeasurement: (measurement) => dispatch({ type: 'measurement', measurement }),
       setOverride: (date, planDayIndex) => dispatch({ type: 'override', date, planDayIndex }),
       importState: (state) => dispatch({ type: 'import', state }),
+      importLegacy: (workouts) => dispatch({ type: 'importLegacy', workouts }),
       reset: () => dispatch({ type: 'reset' }),
     }),
     [state],
