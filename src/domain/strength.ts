@@ -51,3 +51,22 @@ export function progressionStepKg(muscleGroups: MuscleGroup[], equipment: Equipm
   const base = isBarbell ? 2.5 : 1;
   return isLegs ? base * 2 : base;
 }
+
+export interface OplPercentiles {
+  [lift: string]: { [bodyweightBucket: string]: { n: number; p50: number; p75: number; p90: number } };
+}
+
+/** Perzentil des e1RM innerhalb der Körpergewichts-Klasse (OpenPowerlifting-Daten). */
+export function percentileOf(lift: Lift, oneRepMaxKg: number, bodyweightKg: number, table: OplPercentiles | null): number | null {
+  if (!table) return null;
+  const liftKey = lift === 'bench' ? 'Bench' : lift === 'squat' ? 'Squat' : 'Deadlift';
+  const buckets = table[liftKey];
+  if (!buckets || bodyweightKg <= 0) return null;
+  const bucket = String(Math.floor(bodyweightKg / 10) * 10);
+  const entry = buckets[bucket] ?? buckets[String(Math.floor(bodyweightKg / 10) * 10 - 10)];
+  if (!entry) return null;
+  if (oneRepMaxKg >= entry.p90) return 90;
+  if (oneRepMaxKg >= entry.p75) return 75;
+  if (oneRepMaxKg >= entry.p50) return 50;
+  return 25;
+}

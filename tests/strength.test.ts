@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epleyOneRepMax, progressionStepKg, strengthLevelFor } from '../src/domain/strength';
+import { epleyOneRepMax, percentileOf, progressionStepKg, strengthLevelFor } from '../src/domain/strength';
 
 describe('epleyOneRepMax', () => {
   it('berechnet e1RM nach Epley', () => {
@@ -40,3 +40,17 @@ describe('progressionStepKg', () => {
     expect(progressionStepKg(['legs'], ['dumbbells'])).toBe(2);
   });
 });
+
+describe('percentileOf', () => {
+  const table = { Bench: { '80': { n: 500, p50: 80, p75: 100, p90: 120 } } };
+  it('ordnet e1RM in Perzentile ein', () => {
+    expect(percentileOf('bench', 120, 82, table)).toBe(90);
+    expect(percentileOf('bench', 100, 82, table)).toBe(75);
+    expect(percentileOf('bench', 90, 82, table)).toBe(50);
+    expect(percentileOf('bench', 60, 82, table)).toBe(25);
+  });
+  it('liefert null ohne Tabelle', () => {
+    expect(percentileOf('bench', 100, 80, null)).toBeNull();
+  });
+});
+

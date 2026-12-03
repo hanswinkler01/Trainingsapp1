@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { summarize, workoutDates } from '../domain/stats';
-import { epleyOneRepMax, strengthLevelFor, type Lift } from '../domain/strength';
+import { epleyOneRepMax, percentileOf, strengthLevelFor, type Lift, type OplPercentiles } from '../domain/strength';
 import { EXERCISES } from '../domain/exercises';
 import { toISODate } from '../domain/planGenerator';
 import { useStore } from '../state/store';
@@ -29,6 +29,14 @@ export function Progress() {
   const { state, addMeasurement } = useStore();
   const stats = summarize(state.completed);
   const [weight, setWeight] = useState('');
+  const [opl, setOpl] = useState<OplPercentiles | null>(null);
+
+  useEffect(() => {
+    fetch('/opl-percentiles.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => setOpl(j))
+      .catch(() => setOpl(null));
+  }, []);
   const dates = workoutDates(state.completed);
   const lastWorkouts = [...state.completed].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const lastMeasurements = [...state.measurements].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
@@ -80,11 +88,12 @@ export function Progress() {
                 const e1rm = bestE1rm(state, ids);
                 if (e1rm <= 0) return null;
                 const level = strengthLevelFor(lift, e1rm, lastWeight);
+                const pct = percentileOf(lift, e1rm, lastWeight, opl);
                 return (
                   <li key={lift} className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-medium">{label}</span>
                     <span className="font-mono text-base-content/70">{e1rm} kg e1RM</span>
-                    <span className="badge badge-soft font-mono">{level}{lastWeight > 0 ? ` (${(e1rm / lastWeight).toFixed(2)}×KG)` : ''}</span>
+                    <span className="badge badge-soft font-mono">{level}{pct ? ` · P${pct}` : ''}{lastWeight > 0 ? ` (${(e1rm / lastWeight).toFixed(2)}×KG)` : ''}</span>
                   </li>
                 );
               })}

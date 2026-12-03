@@ -3,8 +3,9 @@ import { isLegacyFormat, parseLegacySessions } from '../domain/legacyImport';
 import { parseState, serializeState } from '../domain/storage';
 import { useStore } from '../state/store';
 
-type Theme = 'h2-light' | 'h2-dark' | 'h2-contrast';
+type Theme = 'mci' | 'h2-light' | 'h2-dark' | 'h2-contrast';
 const THEMES: { id: Theme; label: string }[] = [
+  { id: 'mci', label: 'MCI Dark' },
   { id: 'h2-light', label: 'Hell' },
   { id: 'h2-dark', label: 'Dunkel' },
   { id: 'h2-contrast', label: 'Kontrast' },
@@ -63,7 +64,7 @@ export function Profile() {
     ev.target.value = '';
   }
   const [theme, setTheme] = useState<Theme>(
-    () => (document.documentElement.dataset.theme as Theme) || 'h2-light',
+    () => (document.documentElement.dataset.theme as Theme) || 'mci',
   );
 
   useEffect(() => {

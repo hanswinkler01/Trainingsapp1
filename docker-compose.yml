@@ -1,0 +1,6 @@
+# Lokaler Preview-Container: docker compose up -> http://localhost:8080
+services:
+  app:
+    build: .
+    ports:
+      - "8080:80"

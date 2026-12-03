@@ -33,3 +33,24 @@ Onboarding (Ziel → Erfahrung → Rhythmus → Zeit → Equipment) → regelbas
 → Algorithmus empfiehlt progressive Überlastung (+2,5 kg) anhand der letzten Session.
 
 Created in [T3 Code](https://t3.codes).
+
+## Mobile App (PWA)
+
+Die App ist eine Progressive Web App (`public/manifest.webmanifest` + `public/sw.js`):
+- **Android:** Im Chrome-Menü „Zum Startbildschirm hinzufügen"
+- **iOS:** Safari → Teilen → „Zum Home-Bildschirm"
+- Icons im MCI-Stil (dunkel + lila) liegen in `public/` (192/512/maskable/apple-touch)
+- Offline nutzbar nach dem ersten Laden (Service Worker, nur Production-Build)
+
+## Deployment (vorbereitet, noch nicht aktiv)
+
+- `Dockerfile` + `nginx.conf`: statischer Build hinter nginx mit SPA-Fallback
+- `docker compose up` → lokaler Preview auf http://localhost:8080
+- `.github/workflows/ci.yml`: typecheck + tests + build bei jedem Push/PR
+- `.github/workflows/deploy.yml`: nur manueller Trigger (`workflow_dispatch`), rsync-Platzhalter — Secrets (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH`, `DEPLOY_SSH_KEY`) müssen im GitHub-Repo hinterlegt werden, bevor deployt wird
+
+## OpenPowerlifting-Perzentile
+
+`scripts/fetch-openpowerlifting.sh` lädt den public-domain OPL-Datensatz und leitet
+Perzentil-Kurven (e1RM nach Körpergewicht) ab → `public/opl-percentiles.json`.
+Die App zeigt dann im Fortschritt „P50/P75/P90" je Kraftlevel an (Fallback: Standards).

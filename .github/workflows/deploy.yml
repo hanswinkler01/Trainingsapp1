@@ -1,0 +1,21 @@
+# Deploy — bewusst NUR manuell auslösbar (workflow_dispatch), bis Server-Zugang konfiguriert ist.
+# Secrets im Repo hinterlegen: DEPLOY_HOST, DEPLOY_USER, DEPLOY_PATH, DEPLOY_SSH_KEY
+name: Deploy
+on:
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Deploy via rsync (Platzhalter — Secrets konfigurieren, dann einkommentieren)
+        run: |
+          echo "Deploy deaktiviert. Secrets DEPLOY_HOST/DEPLOY_USER/DEPLOY_PATH/DEPLOY_SSH_KEY setzen, dann rsync -az dist/ ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_PATH }}/"
+        # env:
+        #   DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
