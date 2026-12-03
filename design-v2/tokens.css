@@ -1,0 +1,83 @@
+/* ─────────────────────────────────────────────────────────────
+   Corporate Design H. v2 — „Koralle“ — DaisyUI-Themes "h2-light" / "h2-dark".
+   Komplett eigenständiges Design-System, unabhängig vom alten Paket in ../design/.
+   In neue Projekte kopieren und in index.css importieren:
+     @import "../../design-v2/tokens.css";
+   Umschalten per: document.documentElement.dataset.theme = "h2-dark"
+
+   Palette „Koralle & Espresso" (60-30-10, bewusst KEIN Blau/Gelb):
+   60 % Basis:  Milch #FAF6F0 (hell) · Nacht #171210 (dunkel)
+   30 % Text:   Espresso #231C16 (hell) · #F5EFE6 (dunkel)
+   10 % Primär: Koralle #D63F14 (hell) · #FD7E57 (dunkel)
+   Sekundär/Tints: Pfirsich #F7E0D3 (hell) · #3B241B (dunkel)
+   Akzent (sparsam, z. B. destructive Buttons): Espresso #231C16 / Milch #F5EFE6
+   ───────────────────────────────────────────────────────────── */
+
+[data-theme="h2-light"] {
+  color-scheme: light;
+  --p: #d63f14;  --pf: #b5340e;  --pc: #ffffff;   /* primary: Koralle */
+  --s: #f7e0d3;  --sf: #efd0be;  --sc: #8f2b0c;   /* secondary: Pfirsich */
+  --a: #231c16;  --af: #171210;  --ac: #faf6f0;   /* accent: Espresso */
+  --n: #231c16;  --nf: #171210;  --nc: #faf6f0;   /* neutral: Espresso */
+  --b1: #faf6f0; --b2: #f1eae0; --b3: #978871; --bc: #231c16; /* base: Milch / Espresso */
+  --in: #8a7b6c; --inc: #faf6f0;                 /* info: warmes Grau */
+  --su: #1e7a4c; --suc: #ffffff;                 /* success */
+  --wa: #b45309; --wac: #ffffff;                 /* warning */
+  --er: #c02626; --erc: #ffffff;                 /* error (nur Formular-Validierung) */
+  --rounded-box: 1rem;
+  --rounded-btn: 0.625rem;
+  --rounded-badge: 9999px;
+  --animation-btn: 0.15s;
+  --animation-input: 0.15s;
+  --btn-text-case: none;
+  --border-btn: 1px;
+  --tab-border: 1px;
+  --tab-radius: 0.5rem;
+}
+
+[data-theme="h2-dark"] {
+  color-scheme: dark;
+  --p: #fd7e57;  --pf: #ffa88c;  --pc: #33150a;   /* primary: Koralle hell */
+  --s: #3b241b;  --sf: #4a2e23;  --sc: #ffcdb8;   /* secondary: Pfirsich dunkel */
+  --a: #f5efe6;  --af: #ffffff;  --ac: #171210;   /* accent: Milch */
+  --n: #f5efe6;  --nf: #ffffff;  --nc: #171210;   /* neutral: Milch */
+  --b1: #171210; --b2: #211a15; --b3: #7a7466; --bc: #f5efe6; /* base: Nacht */
+  --in: #a79a8c; --inc: #171210;
+  --su: #43c17e; --suc: #0a2417;
+  --wa: #e8a33d; --wac: #2a1a03;
+  --er: #f0655a; --erc: #2b0d0a;
+  --rounded-box: 1rem;
+  --rounded-btn: 0.625rem;
+  --rounded-badge: 9999px;
+  --animation-btn: 0.15s;
+  --animation-input: 0.15s;
+  --btn-text-case: none;
+  --border-btn: 1px;
+  --tab-border: 1px;
+  --tab-radius: 0.5rem;
+}
+
+/* High-Contrast-Variante (optional — z. B. über prefers-contrast oder Nutzer-Toggle):
+   reinweiß/schwarz, harte Kanten (b3 gegen b1 ≥ 3:1), Koralle kontrastverstärkt,
+   damit Button-Text auf Koralle ≥ 4.5:1 bleibt. */
+[data-theme="h2-contrast"] {
+  color-scheme: light;
+  --p: #b5340e;  --pf: #8f2b0c;  --pc: #ffffff;   /* primary: Koralle kontrastverstärkt */
+  --s: #f7e0d3;  --sf: #efd0be;  --sc: #8f2b0c;   /* secondary: Pfirsich */
+  --a: #171210;  --af: #000000;  --ac: #ffffff;   /* accent: Nacht */
+  --n: #171210;  --nf: #000000;  --nc: #ffffff;   /* neutral */
+  --b1: #ffffff; --b2: #f3eee4; --b3: #8a7b6c; --bc: #000000; /* base: reinweiß / schwarz */
+  --in: #5f5344; --inc: #ffffff;                 /* info */
+  --su: #146c43; --suc: #ffffff;                 /* success */
+  --wa: #92600a; --wac: #ffffff;                 /* warning */
+  --er: #b42318; --erc: #ffffff;                 /* error */
+  --rounded-box: 1rem;
+  --rounded-btn: 0.625rem;
+  --rounded-badge: 9999px;
+  --animation-btn: 0.15s;
+  --animation-input: 0.15s;
+  --btn-text-case: none;
+  --border-btn: 1px;
+  --tab-border: 1px;
+  --tab-radius: 0.5rem;
+}

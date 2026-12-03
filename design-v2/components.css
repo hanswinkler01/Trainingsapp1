@@ -1,0 +1,190 @@
+/* ─────────────────────────────────────────────────────────────
+   Corporate Design H. v2 — „Koralle“ — Komponenten-Klassen (Tailwind @layer components).
+   Import in index.css nach tokens.css:
+     @import "../../design-v2/tokens.css";
+     @import "../../design-v2/components.css";
+
+   Formensprache v2: flache Standard-Buttons, 1px-Ränder, Radius 10px (btn) /
+   16px (box). Für primäre Call-to-Actions zusätzlich 3D-„Clay“-Buttons (btn-3d).
+   ───────────────────────────────────────────────────────────── */
+
+@layer components {
+  /* Fokus-Ring: Koralle (sichtbarer als das alte Gelb, markentypisch) */
+  .btn:focus-visible,
+  .input:focus-visible,
+  .select:focus-visible,
+  .textarea:focus-visible {
+    outline: 3px solid var(--p); /* solid: im Dark ≥ 3:1 (45%-Mix wäre nur 2.06:1) */
+    outline-offset: 2px;
+  }
+
+  /* Primär-Button: flach, „drückt" beim Klicken 1px nach unten (präzise) */
+  .btn-primary:active { transform: translateY(1px); }
+
+  /* Outline-Buttons: dezenter Rand in base-300; Hover: Pfirsich-Tint mit
+     Koralle-Rand/-Text. */
+  .btn-outline {
+    border-color: var(--b3);
+    color: var(--bc);
+    background: transparent;
+  }
+  .btn-outline:hover {
+    background: color-mix(in srgb, var(--s) 45%, var(--b1));
+    border-color: var(--p);
+    color: var(--p);
+  }
+
+  /* Destruktive Aktionen (Löschen etc.): Akzent Espresso statt Rot.
+     Das error-Token (Rot) bleibt Formular-Validierung vorbehalten. */
+  .btn-error,
+  .btn-error.btn-outline {
+    background: var(--a);
+    border-color: var(--a);
+    color: var(--ac);
+  }
+  .btn-error.btn-outline {
+    background: transparent;
+    color: var(--af);
+  }
+  .btn-error:hover,
+  .btn-error.btn-outline:hover {
+    background: var(--af);
+    border-color: var(--af);
+    color: var(--ac);
+  }
+
+  /* Boxen / Cards: 1px-Rand, Radius 1rem, dezenter warmer Schatten */
+  .card { @apply rounded-box border border-base-300 bg-base-100 p-6 shadow-card; }
+  .card--flat { @apply border-0 shadow-none; }
+  .card--elevated { @apply shadow-card-hover; }
+  .card--tinted { @apply border-pfirsich-deep bg-pfirsich/50; }
+  .card--accent-bar { @apply border-l-4 border-l-koralle; }
+
+  /* Formulare */
+  .input, .select, .textarea { @apply rounded-btn border-base-300 bg-base-100; }
+  .label { @apply text-sm font-medium text-base-content/80; }
+
+  /* Badges: Pill-Form, Mono-Schrift (Präzisions-Signatur von v2) */
+  .badge { @apply rounded-full font-mono text-xs font-semibold uppercase tracking-wide; }
+  .badge-soft { @apply bg-pfirsich text-pfirsich-ink; }
+
+  /* Eyebrow/Label über Überschriften: Mono, Koralle, uppercase */
+  .eyebrow {
+    @apply font-mono text-xs font-semibold uppercase tracking-[0.14em];
+    color: var(--pf); /* AA-konform in beiden Themes */
+  }
+
+  /* ── 3D-Buttons („Clay“) für primäre CTAs ─────────────────────
+     Harte Kante unten in --pf (Tiefe --depth), Inset-Highlight oben,
+     warmer Espresso-Schatten. :active fährt die Kante ein. */
+  .btn-3d {
+    --depth: 5px;
+    --edge: color-mix(in srgb, var(--p) 68%, black); /* Kante = abgedunkelte Grundfarbe (auf Bild 2: dunkles Koralle-Rot) */
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-btn px-5 py-2.5 font-semibold normal-case transition-all duration-100;
+    border: none;
+    background: var(--p);
+    color: var(--pc);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      0 var(--depth) 0 var(--edge),
+      0 calc(var(--depth) + 8px) 18px rgb(35 28 22 / 0.28);
+  }
+  .btn-3d:hover { filter: brightness(1.06); }
+  .btn-3d:active {
+    transform: translateY(var(--depth));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 0 0 var(--edge),
+      0 3px 6px rgb(35 28 22 / 0.22);
+  }
+  .btn-3d:focus-visible { outline: 3px solid var(--p); outline-offset: 2px; }
+  .btn-3d:disabled {
+    opacity: 0.55;
+    transform: none;
+    cursor: not-allowed;
+    box-shadow:
+      0 var(--depth) 0 var(--edge),
+      0 calc(var(--depth) + 8px) 18px rgb(35 28 22 / 0.18);
+  }
+  .btn-3d--sm { --depth: 3px; @apply px-3 py-1.5 text-sm; }
+  .btn-3d--lg { --depth: 7px; @apply px-7 py-3.5 text-lg; }
+
+  /* Variante Akzent (Espresso/Milch, Kante --af) */
+  .btn-3d--accent {
+    --edge: color-mix(in srgb, var(--a) 68%, black);
+    background: var(--a);
+    color: var(--ac);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 var(--depth) 0 var(--edge),
+      0 calc(var(--depth) + 8px) 18px rgb(35 28 22 / 0.28);
+  }
+  .btn-3d--accent:active {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.18),
+      0 0 0 var(--edge),
+      0 3px 6px rgb(35 28 22 / 0.22);
+  }
+
+  /* Variante Paper (base-100, Kante base-300) */
+  .btn-3d--paper {
+    background: var(--b1);
+    color: var(--bc);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 var(--depth) 0 var(--b3),
+      0 calc(var(--depth) + 8px) 18px rgb(35 28 22 / 0.2);
+  }
+  .btn-3d--paper:active {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 0 0 var(--b3),
+      0 3px 6px rgb(35 28 22 / 0.18);
+  }
+
+  /* Variante Outline 3D (z. B. „Abmelden“ in der Topbar) */
+  .btn-3d--outline {
+    background: transparent;
+    color: var(--bc);
+    border: 1px solid var(--b3);
+    box-shadow: 0 var(--depth) 0 var(--b3);
+  }
+  .btn-3d--outline:hover { background: color-mix(in srgb, var(--s) 45%, var(--b1)); }
+  .btn-3d--outline:active { transform: translateY(var(--depth)); box-shadow: 0 0 0 var(--b3); }
+
+  /* Icon-Button 3D, rund (z. B. „?“ Hilfe) */
+  .btn-3d--icon { --depth: 3px; width: 40px; height: 40px; padding: 0; border-radius: 999px; }
+
+  /* ── 3D-Anwählfelder (Stil „Supermärkte & Gänge“ aus der App) ──
+     Gleiche Clay-Mechanik wie btn-3d: harte Kante unten in der
+     abgedunkelten Grundfarbe, :active fährt die Kante ein. */
+
+  /* Nav-Pills 3D: aktiver Tab als Pill mit Kante */
+  .nav-3d { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .nav-3d a { padding: 7px 14px; border-radius: 999px; color: var(--bc); opacity: .85; text-decoration: none; font-weight: 500; }
+  .nav-3d a.active { background: var(--a); color: var(--ac); font-weight: 600; opacity: 1; box-shadow: 0 3px 0 color-mix(in srgb, var(--a) 62%, black); }
+  .nav-3d a:active { transform: translateY(3px); box-shadow: 0 0 0 color-mix(in srgb, var(--a) 62%, black); }
+
+  /* Chips / Toggles 3D (z. B. Supermarkt-Auswahl mit Check-Kreis) */
+  .chip-3d { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; padding: 2px 0; font: inherit; font-weight: 500; color: var(--bc); cursor: pointer; }
+  .chip-3d .chip-dot { width: 22px; height: 22px; border-radius: 999px; border: 2px solid var(--b3); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; color: transparent; background: transparent; transition: all .1s; }
+  .chip-3d[aria-pressed="true"] .chip-dot { background: var(--p); border-color: transparent; color: var(--pc); box-shadow: 0 3px 0 color-mix(in srgb, var(--p) 62%, black); }
+  .chip-3d:active .chip-dot { transform: translateY(3px); box-shadow: 0 0 0 color-mix(in srgb, var(--p) 62%, black); }
+
+  /* Eingabefelder 3D (Input/Select/Textarea: Kante als dicker unterer Rand) */
+  input.field-3d, select.field-3d, textarea.field-3d {
+    background: var(--b1);
+    color: var(--bc);
+    border: 1px solid var(--b3);
+    border-bottom: 3px solid var(--b3); /* volle b3: im Dark wäre 75%-black nur 1.24:1 */
+    border-radius: var(--rounded-btn);
+  }
+  .field-3d:focus {
+    outline: 3px solid var(--p);
+    outline-offset: 1px;
+    border-bottom-color: var(--p);
+  }
+
+  /* Links: primary-focus (pf) — im Light AA-konform 5.6:1 (p allein nur 4.26:1) */
+  a:not(.btn) { color: var(--pf); }
+}

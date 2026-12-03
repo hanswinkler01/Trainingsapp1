@@ -1,0 +1,18 @@
+@import './design-v2/tokens.css';
+@import './design-v2/components.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-base-200 font-sans text-base-content min-h-screen antialiased;
+  }
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+  :focus-visible {
+    outline: 3px solid var(--p);
+    outline-offset: 2px;
+  }
+}

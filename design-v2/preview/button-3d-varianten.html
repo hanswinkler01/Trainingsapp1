@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H. v2 — 3D-Button Varianten</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --page-bg:#efe9df; --page-fg:#231c16; --font-sans:Inter,ui-sans-serif,system-ui,sans-serif; --font-display:'Bricolage Grotesque',Inter,sans-serif; --font-mono:'IBM Plex Mono',ui-monospace,monospace; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:var(--font-sans); background:var(--page-bg); color:var(--page-fg); padding:28px 16px 48px; }
+  .intro { max-width:1000px; margin:0 auto 22px; }
+  .intro h1 { font-family:var(--font-display); font-size:28px; font-weight:800; letter-spacing:-.02em; }
+  .intro h1 span { color:#d63f14; }
+  .intro p { margin-top:8px; font-size:14px; opacity:.8; max-width:76ch; line-height:1.55; }
+
+  .theme-block[data-theme="h2-light"] {
+    --p:#d63f14; --pf:#b5340e; --pc:#ffffff; --s:#f7e0d3; --a:#231c16; --af:#171210; --ac:#faf6f0;
+    --b1:#faf6f0; --b2:#f1eae0; --b3:#978871; --bc:#231c16; color-scheme:light;
+  }
+  .theme-block[data-theme="h2-dark"] {
+    --p:#fd7e57; --pf:#ffa88c; --pc:#33150a; --s:#3b241b; --a:#f5efe6; --af:#ffffff; --ac:#171210;
+    --b1:#171210; --b2:#211a15; --b3:#7a7466; --bc:#f5efe6; color-scheme:dark;
+  }
+  .theme-block { background:var(--b2); color:var(--bc); padding:18px; border-radius:16px; max-width:1000px; margin:0 auto 18px; }
+  .theme-label { display:inline-block; font-family:var(--font-mono); font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; background:var(--b1); border:1px solid var(--b3); border-radius:999px; padding:4px 12px; margin-bottom:14px; }
+
+  .vrow { background:var(--b1); border:1px solid color-mix(in srgb, var(--b3) 70%, transparent); border-radius:14px; padding:16px 18px; margin-bottom:12px; display:grid; grid-template-columns: 220px 1fr; gap:16px; align-items:center; }
+  .vrow .meta b { font-family:var(--font-display); font-size:15px; display:block; }
+  .vrow .meta span { font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; opacity:.6; display:block; margin-top:3px; line-height:1.5; }
+  .vrow .btns { display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+  .state-tag { font-family:var(--font-mono); font-size:9.5px; text-transform:uppercase; letter-spacing:.08em; opacity:.55; display:block; text-align:center; margin-top:4px; }
+
+  .vbtn { --depth:5px; --bg:var(--p); --fg:var(--pc); --edge:var(--pf);
+    display:inline-flex; align-items:center; justify-content:center; border:none; cursor:pointer; font:inherit;
+    font-weight:600; font-size:14px; color:var(--fg); background:var(--bg); transition:all .1s; }
+  .vbtn--accent { --bg:var(--a); --fg:var(--ac); --edge:var(--af); }
+  .vbtn:disabled { opacity:.5; cursor:not-allowed; }
+
+  /* V1 — Clay (klassisch abgehoben) */
+  .v1 { border-radius:10px; padding:10px 22px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255/.28), 0 var(--depth) 0 var(--edge), 0 calc(var(--depth) + 8px) 18px rgb(35 28 22/.28); }
+  .v1.pressed { transform: translateY(var(--depth)); box-shadow: inset 0 1px 0 rgb(255 255 255/.2), 0 0 0 var(--edge), 0 3px 6px rgb(35 28 22/.22); }
+
+  /* V2 — Soft Extrude (klobig-weich, Verlauf) */
+  .v2 { --depth:7px; border-radius:14px; padding:12px 24px; font-weight:700;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 82%, white), var(--bg));
+    box-shadow: inset 0 2px 0 rgb(255 255 255/.3), 0 var(--depth) 0 var(--edge), 0 calc(var(--depth) + 10px) 22px rgb(35 28 22/.3); }
+  .v2.pressed { transform: translateY(var(--depth)); box-shadow: inset 0 2px 0 rgb(255 255 255/.15), 0 0 0 var(--edge), 0 4px 8px rgb(35 28 22/.25); }
+
+  /* V3 — Hard Offset (hart, kontrastreich, 2px-Rand + Offset-Schatten) */
+  .v3 { --depth:4px; border-radius:10px; padding:9px 20px; font-weight:700; border:2px solid var(--bc);
+    box-shadow: var(--depth) var(--depth) 0 var(--bc); }
+  .v3.pressed { transform: translate(var(--depth), var(--depth)); box-shadow: 0 0 0 var(--bc); }
+
+  /* V4 — Glossy Pill (Pille mit Glanzverlauf) */
+  .v4 { --depth:4px; border-radius:999px; padding:10px 24px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 65%, white) 0%, var(--bg) 45%, var(--edge) 100%);
+    box-shadow: inset 0 1px 1px rgb(255 255 255/.5), 0 var(--depth) 0 var(--edge), 0 calc(var(--depth) + 6px) 14px rgb(35 28 22/.25); }
+  .v4.pressed { transform: translateY(var(--depth)); box-shadow: inset 0 1px 1px rgb(255 255 255/.3), 0 0 0 var(--edge), 0 3px 5px rgb(35 28 22/.2); }
+
+  @media (max-width:760px){ .vrow { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>3D-Button <span>Varianten</span> — H. v2 „Koralle“</h1>
+  <p>Vier Stile für 3D-Call-to-Actions in der Koralle-Palette, jeweils in Light und Dark, mit Normal- / Gedrückt- / Akzent- / Deaktiviert-Zustand.
+     „Gedrückt“ zeigt statisch den :active-Zustand. V1 entspricht dem bereits implementierten <code>btn-3d</code>.</p>
+</div>
+
+<!-- ═══ Light ═══ -->
+<section class="theme-block" data-theme="h2-light">
+  <span class="theme-label">h2-light</span>
+
+  <div class="vrow"><div class="meta"><b>V1 · Clay</b><span> harte Kante unten, Inset-Highlight — klassisch abgehoben</span></div>
+    <div class="btns">
+      <div><button class="vbtn v1">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v1 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v1 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v1" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+
+  <div class="vrow"><div class="meta"><b>V2 · Soft Extrude</b><span> 7px Kante, Verlauf — klobig-weich, „Toy“-Look</span></div>
+    <div class="btns">
+      <div><button class="vbtn v2">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v2 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v2 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v2" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+
+  <div class="vrow"><div class="meta"><b>V3 · Hard Offset</b><span> 2px-Rand + versetzter Espresso-Schatten — hart &amp; präzise</span></div>
+    <div class="btns">
+      <div><button class="vbtn v3">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v3 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v3 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v3" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+
+  <div class="vrow"><div class="meta"><b>V4 · Glossy Pill</b><span> Pille mit Glanzverlauf — glatt &amp; freundlich</span></div>
+    <div class="btns">
+      <div><button class="vbtn v4">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v4 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v4 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v4" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+</section>
+
+<!-- ═══ Dark ═══ -->
+<section class="theme-block" data-theme="h2-dark">
+  <span class="theme-label">h2-dark</span>
+
+  <div class="vrow"><div class="meta"><b>V1 · Clay</b><span> harte Kante unten, Inset-Highlight — klassisch abgehoben</span></div>
+    <div class="btns">
+      <div><button class="vbtn v1">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v1 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v1 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v1" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+
+  <div class="vrow"><div class="meta"><b>V2 · Soft Extrude</b><span> 7px Kante, Verlauf — klobig-weich, „Toy“-Look</span></div>
+    <div class="btns">
+      <div><button class="vbtn v2">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v2 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v2 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v2" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+
+  <div class="vrow"><div class="meta"><b>V3 · Hard Offset</b><span> 2px-Rand + versetzter Schatten — hart &amp; präzise</span></div>
+    <div class="btns">
+      <div><button class="vbtn v3">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v3 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v3 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v3" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+
+  <div class="vrow"><div class="meta"><b>V4 · Glossy Pill</b><span> Pille mit Glanzverlauf — glatt &amp; freundlich</span></div>
+    <div class="btns">
+      <div><button class="vbtn v4">Los geht’s</button><span class="state-tag">normal</span></div>
+      <div><button class="vbtn v4 pressed">Los geht’s</button><span class="state-tag">gedrückt</span></div>
+      <div><button class="vbtn v4 vbtn--accent">Los geht’s</button><span class="state-tag">akzent</span></div>
+      <div><button class="vbtn v4" disabled>Los geht’s</button><span class="state-tag">aus</span></div>
+    </div></div>
+</section>
+
+</body>
+</html>

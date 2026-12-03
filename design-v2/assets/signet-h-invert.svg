@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 96" role="img" aria-label="H. Signet invertiert">
+  <!-- Für dunkle Flächen: Balken in Milch, Punkt in hellem Koralle -->
+  <rect x="12" y="12" width="16" height="72" fill="#F5EFE6"/>
+  <rect x="44" y="12" width="16" height="72" fill="#F5EFE6"/>
+  <rect x="24" y="40" width="24" height="16" fill="#F5EFE6"/>
+  <rect x="76" y="68" width="16" height="16" rx="4" fill="#FD7E57"/>
+</svg>

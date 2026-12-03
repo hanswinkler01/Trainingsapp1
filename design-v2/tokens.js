@@ -1,0 +1,123 @@
+/** Corporate Design H. v2 — „Koralle“ — Tokens als DaisyUI-Theme-Objekte (kebab-case Keys).
+ *  Wird von tailwind.config.js importiert, damit DaisyUI die Themes selbst
+ *  als [data-theme="h2-*"]-Variablen generiert (String-Namen würden von
+ *  DaisyUI mit Default-Werten überschrieben!).
+ *  Doku/Alternative für reines CSS: tokens.css im selben Ordner.
+ *  Eigenständig gegenüber dem alten Paket in ../design/ (h-light/h-dark).
+ *
+ *  Palette „Koralle & Espresso“ (KEIN Blau/Gelb):
+ *  Koralle #D63F14 (hell) · #FD7E57 (dunkel) · Pfirsich #F7E0D3 / #3B241B
+ *  Milch #FAF6F0 · Sand #F1EAE0 · Taupe #978871
+ *  Espresso #231C16 · Nacht #171210 / #211A15 / #7A7466
+ */
+const h2Light = {
+  primary: "#d63f14",
+  "primary-focus": "#b5340e",
+  "primary-content": "#ffffff",
+  secondary: "#f7e0d3",
+  "secondary-focus": "#efd0be",
+  "secondary-content": "#8f2b0c",
+  accent: "#231c16",
+  "accent-focus": "#171210",
+  "accent-content": "#faf6f0",
+  neutral: "#231c16",
+  "neutral-focus": "#171210",
+  "neutral-content": "#faf6f0",
+  "base-100": "#faf6f0",
+  "base-200": "#f1eae0",
+  "base-300": "#978871",
+  "base-content": "#231c16",
+  info: "#8a7b6c",
+  "info-content": "#faf6f0",
+  success: "#1e7a4c",
+  "success-content": "#ffffff",
+  warning: "#b45309",
+  "warning-content": "#ffffff",
+  error: "#c02626",
+  "error-content": "#ffffff",
+  "rounded-box": "1rem",
+  "rounded-btn": "0.625rem",
+  "rounded-badge": "9999px",
+  "animation-btn": "0.15s",
+  "animation-input": "0.15s",
+  "btn-text-case": "none",
+  "border-btn": "1px",
+  "tab-border": "1px",
+  "tab-radius": "0.5rem",
+};
+
+const h2Dark = {
+  primary: "#fd7e57",
+  "primary-focus": "#ffa88c",
+  "primary-content": "#33150a",
+  secondary: "#3b241b",
+  "secondary-focus": "#4a2e23",
+  "secondary-content": "#ffcdb8",
+  accent: "#f5efe6",
+  "accent-focus": "#ffffff",
+  "accent-content": "#171210",
+  neutral: "#f5efe6",
+  "neutral-focus": "#ffffff",
+  "neutral-content": "#171210",
+  "base-100": "#171210",
+  "base-200": "#211a15",
+  "base-300": "#7a7466",
+  "base-content": "#f5efe6",
+  info: "#a79a8c",
+  "info-content": "#171210",
+  success: "#43c17e",
+  "success-content": "#0a2417",
+  warning: "#e8a33d",
+  "warning-content": "#2a1a03",
+  error: "#f0655a",
+  "error-content": "#2b0d0a",
+  "rounded-box": "1rem",
+  "rounded-btn": "0.625rem",
+  "rounded-badge": "9999px",
+  "animation-btn": "0.15s",
+  "animation-input": "0.15s",
+  "btn-text-case": "none",
+  "border-btn": "1px",
+  "tab-border": "1px",
+  "tab-radius": "0.5rem",
+};
+
+/** High-Contrast-Theme (optional, z. B. über prefers-contrast): reinweiß/schwarz,
+ *  harte Kanten, Koralle #B5340E kontrastverstärkt (Button-Text ≥ 4.5:1). */
+const h2Contrast = {
+  primary: "#b5340e",
+  "primary-focus": "#8f2b0c",
+  "primary-content": "#ffffff",
+  secondary: "#f7e0d3",
+  "secondary-focus": "#efd0be",
+  "secondary-content": "#8f2b0c",
+  accent: "#171210",
+  "accent-focus": "#000000",
+  "accent-content": "#ffffff",
+  neutral: "#171210",
+  "neutral-focus": "#000000",
+  "neutral-content": "#ffffff",
+  "base-100": "#ffffff",
+  "base-200": "#f3eee4",
+  "base-300": "#8a7b6c",
+  "base-content": "#000000",
+  info: "#5f5344",
+  "info-content": "#ffffff",
+  success: "#146c43",
+  "success-content": "#ffffff",
+  warning: "#92600a",
+  "warning-content": "#ffffff",
+  error: "#b42318",
+  "error-content": "#ffffff",
+  "rounded-box": "1rem",
+  "rounded-btn": "0.625rem",
+  "rounded-badge": "9999px",
+  "animation-btn": "0.15s",
+  "animation-input": "0.15s",
+  "btn-text-case": "none",
+  "border-btn": "1px",
+  "tab-border": "1px",
+  "tab-radius": "0.5rem",
+};
+
+module.exports = { h2Light, h2Dark, h2Contrast };

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 96" role="img" aria-label="H. Signet">
+  <!-- Geometrisches „H.“ — Balken + Steg in Espresso, Punkt in Koralle.
+       Skaliert sauber von 16px Favicon bis App-Icon (keine feinen Linien). -->
+  <rect x="12" y="12" width="16" height="72" fill="#231C16"/>
+  <rect x="44" y="12" width="16" height="72" fill="#231C16"/>
+  <rect x="24" y="40" width="24" height="16" fill="#231C16"/>
+  <rect x="76" y="68" width="16" height="16" rx="4" fill="#D63F14"/>
+</svg>

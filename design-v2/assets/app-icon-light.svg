@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="H. App-Icon hell">
+  <!-- 1024×1024, Motiv zentriert mit ca. 10 % Rand, Grund Milch -->
+  <rect width="1024" height="1024" fill="#FAF6F0"/>
+  <g transform="translate(101 133) scale(7.9)">
+    <rect x="12" y="12" width="16" height="72" fill="#231C16"/>
+    <rect x="44" y="12" width="16" height="72" fill="#231C16"/>
+    <rect x="24" y="40" width="24" height="16" fill="#231C16"/>
+    <rect x="76" y="68" width="16" height="16" rx="4" fill="#D63F14"/>
+  </g>
+</svg>

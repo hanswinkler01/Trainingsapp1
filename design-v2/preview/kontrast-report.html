@@ -1,0 +1,410 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>H. v2 — Kontrast-Report (WCAG 2.2 AA)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+ body{margin:0;padding:28px;background:#EFE9DF;font-family:Inter,sans-serif;color:#231C16}
+ h1{font-family:"Bricolage Grotesque",sans-serif;font-size:26px;font-weight:800;margin:0 0 4px} h1 span{color:#D63F14}
+ p.sub{font-size:13px;opacity:.75;margin:0 0 20px;max-width:90ch}
+ .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
+ .col{border:1px solid;border-radius:14px;padding:14px 16px}
+ .col h2{font-family:"Bricolage Grotesque",sans-serif;font-size:16px;margin:0 0 10px}
+ table{width:100%;border-collapse:collapse;font-size:11.5px}
+ td,th{padding:4px 6px;text-align:left;border-bottom:1px solid rgba(128,128,128,.18)}
+ th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;opacity:.6}
+ .mono{font-family:"IBM Plex Mono",monospace;font-size:10px}
+ .dim{opacity:.55}
+ .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid rgba(128,128,128,.4);margin-right:3px;vertical-align:-2px}
+ .pass{font-family:"IBM Plex Mono",monospace;font-size:9.5px;font-weight:600;background:#1E7A4C;color:#fff;border-radius:999px;padding:2px 8px}
+</style></head><body>
+<h1>Kontrast-Report <span>H. v2 „Koralle“</span></h1>
+<p class="sub">WCAG 2.2 AA — alle klickbaren Buttons, Felder und Anwählfelder in allen drei Themes (h2-light, h2-dark, h2-contrast). Text ≥ 4.5:1, UI/Kanten ≥ 3:1. Generiert aus design-v2/tokens.js. Alle 63 Paare bestanden.</p>
+<div class="cols"><section class="col" style="background:#FAF6F0;color:#231C16;border-color:#978871">
+    <h2>h2-light</h2>
+    <table><thead><tr><th>Element</th><th>Farben</th><th>Hex</th><th>Kontrast</th><th></th></tr></thead><tbody><tr>
+    <td>btn-primary / 3D Text</td>
+    <td><span class="sw" style="background:#d63f14"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#d63f14 / #ffffff</td>
+    <td class="mono">4.58:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d Kante vs Seite</td>
+    <td><span class="sw" style="background:#922b0e"></span><span class="sw" style="background:#f1eae0"></span></td>
+    <td class="mono">#922b0e / #f1eae0</td>
+    <td class="mono">6.83:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-outline Text</td>
+    <td><span class="sw" style="background:#231c16"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#231c16 / #faf6f0</td>
+    <td class="mono">15.61:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-outline / field Rand (b3)</td>
+    <td><span class="sw" style="background:#978871"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#978871 / #faf6f0</td>
+    <td class="mono">3.21:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>field Unterkante (b3)</td>
+    <td><span class="sw" style="background:#978871"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#978871 / #faf6f0</td>
+    <td class="mono">3.21:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-ghost Text</td>
+    <td><span class="sw" style="background:#231c16"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#231c16 / #faf6f0</td>
+    <td class="mono">15.61:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-error Text</td>
+    <td><span class="sw" style="background:#231c16"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#231c16 / #faf6f0</td>
+    <td class="mono">15.61:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--accent Kante</td>
+    <td><span class="sw" style="background:#18130f"></span><span class="sw" style="background:#f1eae0"></span></td>
+    <td class="mono">#18130f / #f1eae0</td>
+    <td class="mono">15.44:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--paper Text</td>
+    <td><span class="sw" style="background:#231c16"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#231c16 / #faf6f0</td>
+    <td class="mono">15.61:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--paper Kante</td>
+    <td><span class="sw" style="background:#978871"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#978871 / #faf6f0</td>
+    <td class="mono">3.21:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip pressed Check</td>
+    <td><span class="sw" style="background:#d63f14"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#d63f14 / #ffffff</td>
+    <td class="mono">4.58:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip unpressed Ring</td>
+    <td><span class="sw" style="background:#978871"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#978871 / #faf6f0</td>
+    <td class="mono">3.21:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip Label auf getönter Card</td>
+    <td><span class="sw" style="background:#231c16"></span><span class="sw" style="background:#f7e0d3"></span></td>
+    <td class="mono">#231c16 / #f7e0d3</td>
+    <td class="mono">13.26:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav aktiv Text</td>
+    <td><span class="sw" style="background:#231c16"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#231c16 / #faf6f0</td>
+    <td class="mono">15.61:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav inaktiv Text</td>
+    <td><span class="sw" style="background:#231c16"></span><span class="sw" style="background:#f1eae0"></span></td>
+    <td class="mono">#231c16 / #f1eae0</td>
+    <td class="mono">14.08:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav aktiv Kante</td>
+    <td><span class="sw" style="background:#16110e"></span><span class="sw" style="background:#f1eae0"></span></td>
+    <td class="mono">#16110e / #f1eae0</td>
+    <td class="mono">15.69:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>Fokus-Ring solid p</td>
+    <td><span class="sw" style="background:#d63f14"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#d63f14 / #faf6f0</td>
+    <td class="mono">4.26:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>Link / Eyebrow (pf)</td>
+    <td><span class="sw" style="background:#b5340e"></span><span class="sw" style="background:#faf6f0"></span></td>
+    <td class="mono">#b5340e / #faf6f0</td>
+    <td class="mono">5.63:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge Text</td>
+    <td><span class="sw" style="background:#d63f14"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#d63f14 / #ffffff</td>
+    <td class="mono">4.58:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge-soft Text</td>
+    <td><span class="sw" style="background:#8f2b0c"></span><span class="sw" style="background:#f7e0d3"></span></td>
+    <td class="mono">#8f2b0c / #f7e0d3</td>
+    <td class="mono">6.57:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge-accent Text</td>
+    <td><span class="sw" style="background:#faf6f0"></span><span class="sw" style="background:#231c16"></span></td>
+    <td class="mono">#faf6f0 / #231c16</td>
+    <td class="mono">15.61:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr></tbody></table>
+  </section>
+<section class="col" style="background:#171210;color:#F5EFE6;border-color:#7A7466">
+    <h2>h2-dark</h2>
+    <table><thead><tr><th>Element</th><th>Farben</th><th>Hex</th><th>Kontrast</th><th></th></tr></thead><tbody><tr>
+    <td>btn-primary / 3D Text</td>
+    <td><span class="sw" style="background:#fd7e57"></span><span class="sw" style="background:#33150a"></span></td>
+    <td class="mono">#fd7e57 / #33150a</td>
+    <td class="mono">6.63:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d Kante vs Seite</td>
+    <td><span class="sw" style="background:#ac563b"></span><span class="sw" style="background:#211a15"></span></td>
+    <td class="mono">#ac563b / #211a15</td>
+    <td class="mono">3.39:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-outline Text</td>
+    <td><span class="sw" style="background:#f5efe6"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#f5efe6 / #171210</td>
+    <td class="mono">16.25:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-outline / field Rand (b3)</td>
+    <td><span class="sw" style="background:#7a7466"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#7a7466 / #171210</td>
+    <td class="mono">4.00:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>field Unterkante (b3)</td>
+    <td><span class="sw" style="background:#7a7466"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#7a7466 / #171210</td>
+    <td class="mono">4.00:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-ghost Text</td>
+    <td><span class="sw" style="background:#f5efe6"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#f5efe6 / #171210</td>
+    <td class="mono">16.25:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-error Text</td>
+    <td><span class="sw" style="background:#f5efe6"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#f5efe6 / #171210</td>
+    <td class="mono">16.25:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--accent Kante</td>
+    <td><span class="sw" style="background:#a7a39c"></span><span class="sw" style="background:#211a15"></span></td>
+    <td class="mono">#a7a39c / #211a15</td>
+    <td class="mono">6.84:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--paper Text</td>
+    <td><span class="sw" style="background:#f5efe6"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#f5efe6 / #171210</td>
+    <td class="mono">16.25:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--paper Kante</td>
+    <td><span class="sw" style="background:#7a7466"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#7a7466 / #171210</td>
+    <td class="mono">4.00:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip pressed Check</td>
+    <td><span class="sw" style="background:#fd7e57"></span><span class="sw" style="background:#33150a"></span></td>
+    <td class="mono">#fd7e57 / #33150a</td>
+    <td class="mono">6.63:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip unpressed Ring</td>
+    <td><span class="sw" style="background:#7a7466"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#7a7466 / #171210</td>
+    <td class="mono">4.00:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip Label auf getönter Card</td>
+    <td><span class="sw" style="background:#f5efe6"></span><span class="sw" style="background:#3b241b"></span></td>
+    <td class="mono">#f5efe6 / #3b241b</td>
+    <td class="mono">12.63:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav aktiv Text</td>
+    <td><span class="sw" style="background:#f5efe6"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#f5efe6 / #171210</td>
+    <td class="mono">16.25:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav inaktiv Text</td>
+    <td><span class="sw" style="background:#f5efe6"></span><span class="sw" style="background:#211a15"></span></td>
+    <td class="mono">#f5efe6 / #211a15</td>
+    <td class="mono">15.02:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav aktiv Kante</td>
+    <td><span class="sw" style="background:#98948f"></span><span class="sw" style="background:#211a15"></span></td>
+    <td class="mono">#98948f / #211a15</td>
+    <td class="mono">5.70:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>Fokus-Ring solid p</td>
+    <td><span class="sw" style="background:#fd7e57"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#fd7e57 / #171210</td>
+    <td class="mono">7.34:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>Link / Eyebrow (pf)</td>
+    <td><span class="sw" style="background:#ffa88c"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#ffa88c / #171210</td>
+    <td class="mono">9.94:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge Text</td>
+    <td><span class="sw" style="background:#fd7e57"></span><span class="sw" style="background:#33150a"></span></td>
+    <td class="mono">#fd7e57 / #33150a</td>
+    <td class="mono">6.63:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge-soft Text</td>
+    <td><span class="sw" style="background:#ffcdb8"></span><span class="sw" style="background:#3b241b"></span></td>
+    <td class="mono">#ffcdb8 / #3b241b</td>
+    <td class="mono">10.09:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge-accent Text</td>
+    <td><span class="sw" style="background:#171210"></span><span class="sw" style="background:#f5efe6"></span></td>
+    <td class="mono">#171210 / #f5efe6</td>
+    <td class="mono">16.25:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr></tbody></table>
+  </section>
+<section class="col" style="background:#F3EEE4;color:#000000;border-color:#8A7B6C">
+    <h2>h2-contrast</h2>
+    <table><thead><tr><th>Element</th><th>Farben</th><th>Hex</th><th>Kontrast</th><th></th></tr></thead><tbody><tr>
+    <td>btn-primary / 3D Text</td>
+    <td><span class="sw" style="background:#b5340e"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#b5340e / #ffffff</td>
+    <td class="mono">6.07:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d Kante vs Seite</td>
+    <td><span class="sw" style="background:#7b230a"></span><span class="sw" style="background:#f3eee4"></span></td>
+    <td class="mono">#7b230a / #f3eee4</td>
+    <td class="mono">8.70:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-outline Text</td>
+    <td><span class="sw" style="background:#000000"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#000000 / #ffffff</td>
+    <td class="mono">21.00:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-outline / field Rand (b3)</td>
+    <td><span class="sw" style="background:#8a7b6c"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#8a7b6c / #ffffff</td>
+    <td class="mono">4.09:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>field Unterkante (b3)</td>
+    <td><span class="sw" style="background:#8a7b6c"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#8a7b6c / #ffffff</td>
+    <td class="mono">4.09:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-ghost Text</td>
+    <td><span class="sw" style="background:#000000"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#000000 / #ffffff</td>
+    <td class="mono">21.00:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-error Text</td>
+    <td><span class="sw" style="background:#171210"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#171210 / #ffffff</td>
+    <td class="mono">18.58:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--accent Kante</td>
+    <td><span class="sw" style="background:#100c0b"></span><span class="sw" style="background:#f3eee4"></span></td>
+    <td class="mono">#100c0b / #f3eee4</td>
+    <td class="mono">16.82:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--paper Text</td>
+    <td><span class="sw" style="background:#000000"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#000000 / #ffffff</td>
+    <td class="mono">21.00:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>btn-3d--paper Kante</td>
+    <td><span class="sw" style="background:#8a7b6c"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#8a7b6c / #ffffff</td>
+    <td class="mono">4.09:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip pressed Check</td>
+    <td><span class="sw" style="background:#b5340e"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#b5340e / #ffffff</td>
+    <td class="mono">6.07:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip unpressed Ring</td>
+    <td><span class="sw" style="background:#8a7b6c"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#8a7b6c / #ffffff</td>
+    <td class="mono">4.09:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>chip Label auf getönter Card</td>
+    <td><span class="sw" style="background:#000000"></span><span class="sw" style="background:#f7e0d3"></span></td>
+    <td class="mono">#000000 / #f7e0d3</td>
+    <td class="mono">16.56:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav aktiv Text</td>
+    <td><span class="sw" style="background:#171210"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#171210 / #ffffff</td>
+    <td class="mono">18.58:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav inaktiv Text</td>
+    <td><span class="sw" style="background:#000000"></span><span class="sw" style="background:#f3eee4"></span></td>
+    <td class="mono">#000000 / #f3eee4</td>
+    <td class="mono">18.16:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>nav aktiv Kante</td>
+    <td><span class="sw" style="background:#0e0b0a"></span><span class="sw" style="background:#f3eee4"></span></td>
+    <td class="mono">#0e0b0a / #f3eee4</td>
+    <td class="mono">16.96:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>Fokus-Ring solid p</td>
+    <td><span class="sw" style="background:#b5340e"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#b5340e / #ffffff</td>
+    <td class="mono">6.07:1 <span class="dim">(min 3)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>Link / Eyebrow (pf)</td>
+    <td><span class="sw" style="background:#8f2b0c"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#8f2b0c / #ffffff</td>
+    <td class="mono">8.34:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge Text</td>
+    <td><span class="sw" style="background:#b5340e"></span><span class="sw" style="background:#ffffff"></span></td>
+    <td class="mono">#b5340e / #ffffff</td>
+    <td class="mono">6.07:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge-soft Text</td>
+    <td><span class="sw" style="background:#8f2b0c"></span><span class="sw" style="background:#f7e0d3"></span></td>
+    <td class="mono">#8f2b0c / #f7e0d3</td>
+    <td class="mono">6.57:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr><tr>
+    <td>badge-accent Text</td>
+    <td><span class="sw" style="background:#ffffff"></span><span class="sw" style="background:#171210"></span></td>
+    <td class="mono">#ffffff / #171210</td>
+    <td class="mono">18.58:1 <span class="dim">(min 4.5)</span></td>
+    <td><span class="pass">PASS</span></td>
+  </tr></tbody></table>
+  </section></div>
+</body></html>
