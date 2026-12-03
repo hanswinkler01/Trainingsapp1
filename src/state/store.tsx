@@ -7,6 +7,7 @@ type Action =
   | { type: 'onboarding'; profile: Profile }
   | { type: 'workout'; workout: CompletedWorkout }
   | { type: 'measurement'; measurement: Measurement }
+  | { type: 'override'; date: string; planDayIndex: number | null }
   | { type: 'reset' };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -17,6 +18,12 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, completed: [...state.completed, action.workout] };
     case 'measurement':
       return { ...state, measurements: [...state.measurements, action.measurement] };
+    case 'override': {
+      const overrides = { ...state.overrides };
+      if (action.planDayIndex === null) delete overrides[action.date];
+      else overrides[action.date] = action.planDayIndex;
+      return { ...state, overrides };
+    }
     case 'reset':
       return resetState();
   }
@@ -27,6 +34,7 @@ interface Store {
   completeOnboarding: (profile: Profile) => void;
   completeWorkout: (workout: CompletedWorkout) => void;
   addMeasurement: (measurement: Measurement) => void;
+  setOverride: (date: string, planDayIndex: number | null) => void;
   reset: () => void;
 }
 
@@ -45,6 +53,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       completeOnboarding: (profile) => dispatch({ type: 'onboarding', profile }),
       completeWorkout: (workout) => dispatch({ type: 'workout', workout }),
       addMeasurement: (measurement) => dispatch({ type: 'measurement', measurement }),
+      setOverride: (date, planDayIndex) => dispatch({ type: 'override', date, planDayIndex }),
       reset: () => dispatch({ type: 'reset' }),
     }),
     [state],

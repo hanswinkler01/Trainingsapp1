@@ -12,11 +12,11 @@ interface DraftSet extends SetLog {
 }
 
 export function Today() {
-  const { state, completeWorkout } = useStore();
+  const { state, completeWorkout, setOverride } = useStore();
   const today = new Date();
   const todayISO = toISODate(today);
   const plan = state.plan;
-  const day = plan ? planDayForDate(plan, today) : null;
+  const day = plan ? planDayForDate(plan, today, state.overrides) : null;
   const alreadyDone = state.completed.some((w) => w.date === todayISO);
   const stats = summarize(state.completed, today);
 
@@ -73,6 +73,23 @@ export function Today() {
         {WEEKDAY_LABELS[(today.getDay() + 6) % 7]}, {todayISO}
       </p>
       <h1 className="text-3xl font-bold mb-4">Heute</h1>
+
+      {day && !alreadyDone && (
+        <button
+          type="button"
+          className="btn-3d btn-3d--outline btn-3d--sm mb-5"
+          onClick={() => {
+            if (!plan || !day) return;
+            const idx = plan.days.indexOf(day);
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            setOverride(toISODate(tomorrow), idx);
+            setOverride(todayISO, null);
+          }}
+        >
+          Training auf morgen verschieben (Streak retten)
+        </button>
+      )}
 
       <div className="card card--tinted mb-5 flex items-center gap-3">
         <span className="text-primary">

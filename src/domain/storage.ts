@@ -3,7 +3,7 @@ import type { AppState } from './types';
 const STORAGE_KEY = 'traningsapp:v1';
 
 export function defaultState(): AppState {
-  return { version: 1, profile: null, plan: null, completed: [], measurements: [] };
+  return { version: 1, overrides: {}, profile: null, plan: null, completed: [], measurements: [] };
 }
 
 export function loadState(storage: Pick<Storage, 'getItem'> = window.localStorage): AppState {

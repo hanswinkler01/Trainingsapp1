@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../state/store';
-import type { Equipment, Experience, Goal, Location, Profile } from '../domain/types';
+import type { Equipment, Experience, Goal, Location, MuscleGroup, Profile } from '../domain/types';
 
 const GOALS: { id: Goal; title: string; desc: string }[] = [
   { id: 'muscle', title: 'Muskeln aufbauen', desc: 'Gezielter Hypertrophie-Fokus mit passenden Satzzahlen.' },
@@ -30,7 +30,16 @@ const EQUIPMENT_OPTIONS: { id: Equipment; title: string }[] = [
   { id: 'pullup_bar', title: 'Reckstange' },
 ];
 
-const STEPS = ['Ziel', 'Erfahrung', 'Rhythmus', 'Zeit', 'Equipment'] as const;
+const STEPS = ['Ziel', 'Erfahrung', 'Rhythmus', 'Zeit', 'Equipment', 'Schonung'] as const;
+
+const PAIN_OPTIONS: { id: MuscleGroup; title: string }[] = [
+  { id: 'shoulders', title: 'Schultern' },
+  { id: 'back', title: 'Rücken' },
+  { id: 'legs', title: 'Knie/Hüfte' },
+  { id: 'chest', title: 'Brust' },
+  { id: 'arms', title: 'Ellbogen/Arme' },
+  { id: 'core', title: 'Bauch/Rumpf' },
+];
 
 export function Onboarding() {
   const { completeOnboarding } = useStore();
@@ -41,13 +50,15 @@ export function Onboarding() {
   const [minutesPerSession, setMinutesPerSession] = useState(45);
   const [location, setLocation] = useState<Location | null>(null);
   const [equipment, setEquipment] = useState<Equipment[]>(['bodyweight']);
+  const [painPoints, setPainPoints] = useState<MuscleGroup[]>([]);
 
   const canNext =
     (step === 0 && goal) ||
     (step === 1 && experience) ||
     (step === 2 && daysPerWeek >= 2) ||
     (step === 3 && minutesPerSession >= 20) ||
-    (step === 4 && location && equipment.length > 0);
+    (step === 4 && location && equipment.length > 0) ||
+    step === 5;
 
   function finish() {
     if (!goal || !experience || !location) return;
@@ -58,6 +69,7 @@ export function Onboarding() {
       minutesPerSession,
       location,
       equipment,
+      painPoints,
       createdAt: new Date().toISOString(),
     };
     completeOnboarding(profile);
@@ -65,6 +77,10 @@ export function Onboarding() {
 
   function toggleEquipment(id: Equipment) {
     setEquipment((prev) => (prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id]));
+  }
+
+  function togglePain(id: MuscleGroup) {
+    setPainPoints((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
   }
 
   return (
@@ -84,7 +100,7 @@ export function Onboarding() {
                 key={g.id}
                 type="button"
                 aria-pressed={goal === g.id}
-                className={`chip-3d text-left ${goal === g.id ? '[aria-pressed="true"]' : ''}`}
+                className={`option-card ${goal === g.id ? '[aria-pressed="true"]' : ''}`}
                 onClick={() => setGoal(g.id)}
               >
                 <span className="chip-dot" aria-hidden="true" />
@@ -105,7 +121,7 @@ export function Onboarding() {
                 key={e.id}
                 type="button"
                 aria-pressed={experience === e.id}
-                className={`chip-3d text-left ${experience === e.id ? '[aria-pressed="true"]' : ''}`}
+                className={`option-card ${experience === e.id ? '[aria-pressed="true"]' : ''}`}
                 onClick={() => setExperience(e.id)}
               >
                 <span className="chip-dot" aria-hidden="true" />
@@ -189,6 +205,31 @@ export function Onboarding() {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+        {step === 5 && (
+          <div>
+            <h2 className="text-xl font-semibold mb-1">Gibt es Stellen, die wir schonen sollen?</h2>
+            <p className="text-base-content/70 mb-4">
+              Optional: Übungen für betroffene Muskelgruppen werden aus deinem Plan entfernt.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {PAIN_OPTIONS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={painPoints.includes(m.id)}
+                  className={`chip-3d ${painPoints.includes(m.id) ? '[aria-pressed="true"]' : ''}`}
+                  onClick={() => togglePain(m.id)}
+                >
+                  <span className="chip-dot" aria-hidden="true" />
+                  {m.title}
+                </button>
+              ))}
+            </div>
+            {painPoints.length === 0 && (
+              <p className="mt-3 text-sm text-base-content/60">Keine Auswahl = keine Einschränkungen.</p>
+            )}
           </div>
         )}
       </div>

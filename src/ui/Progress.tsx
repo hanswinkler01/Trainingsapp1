@@ -43,6 +43,10 @@ export function Progress() {
           <p className="font-mono text-3xl font-semibold">{Math.round(stats.totalMinutes / 60)}h</p>
           <p className="text-sm text-base-content/70">Trainingszeit gesamt</p>
         </div>
+        <div className="card text-center">
+          <p className="font-mono text-3xl font-semibold">{(stats.totalTonnageKg / 1000).toFixed(1)}t</p>
+          <p className="text-sm text-base-content/70">Tonnage bewegt gesamt</p>
+        </div>
       </div>
 
       <div className="card mb-5">

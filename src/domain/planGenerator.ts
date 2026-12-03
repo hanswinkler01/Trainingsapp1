@@ -98,12 +98,23 @@ function pickExercises(
   allowed: Set<Equipment>,
   experience: Experience,
   reps: [number, number],
+  painPoints: MuscleGroup[],
 ): PlanExercise[] {
   const pool = EXERCISES.filter(
-    (ex) => ex.muscleGroups.some((m) => muscles.includes(m)) && isUsable(ex.equipment, allowed),
+    (ex) =>
+      ex.muscleGroups.some((m) => muscles.includes(m)) &&
+      isUsable(ex.equipment, allowed) &&
+      !ex.muscleGroups.some((m) => painPoints.includes(m)),
   );
-  const beginnerFriendly = pool.filter((ex) => ex.difficulty !== 'advanced');
-  const usable = experience === 'beginner' && beginnerFriendly.length >= count ? beginnerFriendly : pool;
+  // Erst wenn gar keine Übung übrig bleibt, fällt der Schmerzschutz weg (statt Plan leer zu lassen).
+  const fallback =
+    pool.length > 0
+      ? pool
+      : EXERCISES.filter(
+          (ex) => ex.muscleGroups.some((m) => muscles.includes(m)) && isUsable(ex.equipment, allowed),
+        );
+  const beginnerFriendly = fallback.filter((ex) => ex.difficulty !== 'advanced');
+  const usable = experience === 'beginner' && beginnerFriendly.length >= count ? beginnerFriendly : fallback;
   // Bevorzugt eine Übung pro Muskelgruppe, dann auffüllen.
   const chosen: typeof EXERCISES = [];
   for (const m of muscles) {
@@ -132,7 +143,7 @@ export function generatePlan(profile: Profile): Plan {
       weekday: weekdays[i] ?? i,
       label: SPLIT_LABELS[split],
       split,
-      exercises: pickExercises(muscles, exerciseCount, allowed, profile.experience, reps),
+      exercises: pickExercises(muscles, exerciseCount, allowed, profile.experience, reps, profile.painPoints),
     };
   });
 
@@ -156,8 +167,12 @@ export function estimateExerciseCount(minutesPerSession: number, split: SplitDay
   return Math.max(3, Math.min(8, count));
 }
 
-/** Liefert den Plan-Tag für ein gegebenes Datum, sonst null (Ruhetag). */
-export function planDayForDate(plan: Plan, date: Date): PlanDay | null {
+/** Liefert den Plan-Tag für ein gegebenes Datum, sonst null (Ruhetag).
+ *  Manuelle Verschiebungen (overrides: ISO-Datum -> Plan-Tag-Index) greifen zuerst. */
+export function planDayForDate(plan: Plan, date: Date, overrides: Record<string, number> = {}): PlanDay | null {
+  const iso = toISODate(date);
+  const overrideIndex = overrides[iso];
+  if (overrideIndex !== undefined) return plan.days[overrideIndex] ?? null;
   const jsDay = date.getDay(); // 0 = Sonntag
   const weekday = (jsDay + 6) % 7; // 0 = Montag
   return plan.days.find((d) => d.weekday === weekday) ?? null;

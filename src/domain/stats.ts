@@ -7,6 +7,15 @@ export interface StatsSummary {
   bestStreak: number;
   workoutsThisWeek: number;
   totalMinutes: number;
+  totalTonnageKg: number;
+}
+
+/** Tonnage einer Session: Summe aus Gewicht × Wdh über alle Sätze (kg). */
+export function tonnageOf(workout: CompletedWorkout): number {
+  return Object.values(workout.sets).reduce(
+    (sum, sets) => sum + sets.reduce((s, set) => s + set.weightKg * set.reps, 0),
+    0,
+  );
 }
 
 /** Eindeutige, sortierte Liste der Trainingstage (ISO). */
@@ -59,6 +68,7 @@ export function summarize(completed: CompletedWorkout[], today: Date = new Date(
     bestStreak: bestStreak(dates),
     workoutsThisWeek: dates.filter((d) => weekKeyOf(new Date(d)) === thisWeek).length,
     totalMinutes: completed.reduce((sum, w) => sum + w.durationMin, 0),
+    totalTonnageKg: Math.round(completed.reduce((sum, w) => sum + tonnageOf(w), 0)),
   };
 }
 

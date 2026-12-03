@@ -22,6 +22,7 @@ const baseProfile: Profile = {
   minutesPerSession: 60,
   location: 'gym',
   equipment: ['bodyweight', 'dumbbells', 'barbell', 'cable', 'machine', 'bench', 'pullup_bar'],
+  painPoints: [],
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 
@@ -142,5 +143,28 @@ describe('planDayForDate / weekKeyOf / toISODate', () => {
   it('weekKeyOf liefert den Montag der Woche', () => {
     expect(weekKeyOf(new Date('2026-01-07T12:00:00'))).toBe('2026-01-05');
     expect(toISODate(new Date('2026-01-07T12:00:00'))).toBe('2026-01-07');
+  });
+});
+
+describe('painPoints-Filter', () => {
+  it('entfernt Übungen betroffener Muskelgruppen aus dem Plan', () => {
+    const profile: Profile = { ...baseProfile, painPoints: ['legs'] };
+    const plan = generatePlan(profile);
+    const ids = new Set(plan.days.flatMap((d) => d.exercises.map((e) => e.exerciseId)));
+    for (const id of ids) {
+      const ex = EXERCISES.find((e) => e.id === id);
+      expect(ex?.muscleGroups).not.toContain('legs');
+    }
+  });
+});
+
+describe('overrides (Verschiebung)', () => {
+  it('planDayForDate nutzt die manuelle Verschiebung', () => {
+    const plan = generatePlan({ ...baseProfile, daysPerWeek: 2 });
+    const monday = new Date('2026-01-05T12:00:00');
+    const without = planDayForDate(plan, monday);
+    const withOverride = planDayForDate(plan, monday, { '2026-01-05': 1 });
+    expect(without).not.toBeNull();
+    expect(withOverride).toEqual(plan.days[1]);
   });
 });

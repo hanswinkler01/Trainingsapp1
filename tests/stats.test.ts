@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestStreak, currentStreak, monthCalendar, summarize, workoutDates } from '../src/domain/stats';
+import { bestStreak, currentStreak, monthCalendar, summarize, tonnageOf, workoutDates } from '../src/domain/stats';
 import type { CompletedWorkout } from '../src/domain/types';
 
 function w(date: string): CompletedWorkout {
@@ -57,5 +57,17 @@ describe('monthCalendar', () => {
     expect(fifth?.trained).toBe(true);
     const sixth = cal.find((d) => d.date === '2026-01-06');
     expect(sixth?.trained).toBe(false);
+  });
+});
+
+describe('tonnageOf', () => {
+  it('summiert Gewicht × Wdh über alle Sätze', () => {
+    const w: CompletedWorkout = {
+      date: '2026-01-05',
+      planDayIndex: 0,
+      sets: { a: [{ reps: 10, weightKg: 20 }, { reps: 8, weightKg: 20 }], b: [{ reps: 12, weightKg: 0 }] },
+      durationMin: 40,
+    };
+    expect(tonnageOf(w)).toBe(360);
   });
 });

@@ -61,7 +61,8 @@ describe('recommendForDay', () => {
       minutesPerSession: 45,
       location: 'gym',
       equipment: ['bodyweight', 'dumbbells', 'barbell', 'cable', 'machine', 'bench', 'pullup_bar'],
-      createdAt: '2026-01-01T00:00:00.000Z',
+      painPoints: [],
+  createdAt: '2026-01-01T00:00:00.000Z',
     };
     const plan = generatePlan(profile);
     const day = plan.days[0];

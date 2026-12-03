@@ -17,6 +17,8 @@ export interface Profile {
   minutesPerSession: number;
   location: Location;
   equipment: Equipment[];
+  /** Muskelgruppen mit Beschwerden/Verletzungen — Übungen dafür werden gemieden. */
+  painPoints: MuscleGroup[];
   createdAt: string;
 }
 
@@ -78,6 +80,8 @@ export interface Measurement {
 
 export interface AppState {
   version: 1;
+  /** Manuelle Verschiebung: Datum -> Plan-Tag-Index, der stattdessen trainiert wird. */
+  overrides: Record<string, number>;
   profile: Profile | null;
   plan: Plan | null;
   completed: CompletedWorkout[];
