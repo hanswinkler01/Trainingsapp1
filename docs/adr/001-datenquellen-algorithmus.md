@@ -22,3 +22,12 @@ Heuristiken werden an folgenden öffentlichen Daten kalibriert:
 - Progression ist differenziert: Beine schneller, Kurzhantel feinere Schritte.
 - Kraftlevel-Anzeige im Fortschritt (e1RM vs. Körpergewicht).
 - Keine personenbezogenen Fremddaten — nur Aggregate/Standards.
+
+## Erweiterung: selbstlernendes Modul (2026-12-04)
+`src/domain/learning.ts` wertet den GESAMTEN Verlauf aus (nicht nur die letzte Session):
+- Trend pro Übung via Least-Squares-Steigung des Leistungs-Scores (e1RM bzw. Wdh bei Körpergewicht)
+- Klassifikation: improving / plateau / regressing / insufficient_data (ab 3 Sessions)
+- Plateau → Variations-Übung derselben Muskelgruppe oder Deload (−10 %)
+- Regression → Deload-Empfehlung
+- Personalisierte Ziel-Wdh aus den Ø-Wdh der letzten 3 Sessions
+Alle Schwellen sind in Tests dokumentiert; keine personenbezogenen Fremddaten nötig.

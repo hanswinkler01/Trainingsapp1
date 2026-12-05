@@ -80,3 +80,9 @@ export const IconDumbbell = (p: IconProps) => (
     <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />
   </Svg>
 );
+
+export const IconCoach = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" />
+  </Svg>
+);

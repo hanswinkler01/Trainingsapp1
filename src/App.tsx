@@ -3,6 +3,7 @@ import { StoreProvider, useStore } from './state/store';
 import { Onboarding } from './ui/Onboarding';
 import { Today } from './ui/Today';
 import { PlanView } from './ui/PlanView';
+import { Coach } from './ui/Coach';
 import { CalendarView } from './ui/CalendarView';
 import { Progress } from './ui/Progress';
 import { Profile } from './ui/Profile';
@@ -21,6 +22,7 @@ function Shell() {
       <main className="pb-24">
         {tab === 'today' && <Today />}
         {tab === 'plan' && <PlanView />}
+        {tab === 'coach' && <Coach />}
         {tab === 'calendar' && <CalendarView />}
         {tab === 'progress' && <Progress />}
         {tab === 'profile' && <Profile />}
