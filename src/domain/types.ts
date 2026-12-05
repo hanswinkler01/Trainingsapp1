@@ -38,6 +38,8 @@ export interface Exercise {
   equipment: Equipment[];
   difficulty: Experience;
   note: string;
+  /** Mehrgelenkige Grundübung (bleibt bei kurzen Einheiten erhalten). */
+  compound?: boolean;
 }
 
 export interface PlanExercise {
@@ -64,6 +66,8 @@ export interface Plan {
 export interface SetLog {
   reps: number;
   weightKg: number;
+  /** Reps in Reserve (0 = Muskelversagen). */
+  rir?: number;
 }
 
 export interface CompletedWorkout {
@@ -71,6 +75,8 @@ export interface CompletedWorkout {
   planDayIndex: number;
   sets: Record<string, SetLog[]>; // exerciseId -> Sätze
   durationMin: number;
+  /** Readiness-Score 1–5, vor dem Workout angegeben (optional). */
+  readiness?: number;
 }
 
 export interface Measurement {
@@ -82,8 +88,27 @@ export interface AppState {
   version: 1;
   /** Manuelle Verschiebung: Datum -> Plan-Tag-Index, der stattdessen trainiert wird. */
   overrides: Record<string, number>;
+  meals: Meal[];
+  nutritionGoals: NutritionGoals;
   profile: Profile | null;
   plan: Plan | null;
   completed: CompletedWorkout[];
   measurements: Measurement[];
+}
+
+export interface Meal {
+  id: string;
+  date: string; // ISO yyyy-mm-dd
+  name: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+export interface NutritionGoals {
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
 }

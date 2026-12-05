@@ -4,6 +4,7 @@ import { Onboarding } from './ui/Onboarding';
 import { Today } from './ui/Today';
 import { PlanView } from './ui/PlanView';
 import { Coach } from './ui/Coach';
+import { Nutrition } from './ui/Nutrition';
 import { CalendarView } from './ui/CalendarView';
 import { Progress } from './ui/Progress';
 import { Profile } from './ui/Profile';
@@ -23,6 +24,7 @@ function Shell() {
         {tab === 'today' && <Today />}
         {tab === 'plan' && <PlanView />}
         {tab === 'coach' && <Coach />}
+        {tab === 'nutrition' && <Nutrition />}
         {tab === 'calendar' && <CalendarView />}
         {tab === 'progress' && <Progress />}
         {tab === 'profile' && <Profile />}

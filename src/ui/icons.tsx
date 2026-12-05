@@ -86,3 +86,10 @@ export const IconCoach = (p: IconProps) => (
     <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" />
   </Svg>
 );
+
+export const IconMeal = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="4" />
+  </Svg>
+);

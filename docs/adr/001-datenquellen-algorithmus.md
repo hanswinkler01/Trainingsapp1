@@ -31,3 +31,8 @@ Heuristiken werden an folgenden öffentlichen Daten kalibriert:
 - Regression → Deload-Empfehlung
 - Personalisierte Ziel-Wdh aus den Ø-Wdh der letzten 3 Sessions
 Alle Schwellen sind in Tests dokumentiert; keine personenbezogenen Fremddaten nötig.
+
+## Erweiterung: Live-Reactivity + Readiness-Autoregulation (2026-12-04)
+- Satz-Reaktion: nextWeightSuggestion — alle Sätze Ziel-Wdh + RIR ≥ 2 → +2,5 kg, sonst Gewicht halten (RIR-Autoregulation nach Helms et al., PubMed 33312273)
+- Pre-Workout-Check-in (Zeit 15–90 Min, Energie 1–5): Zeit ≤ 30 → nur max. 3 Grundübungen (compound), Energie ≤ 2 → −1 Satz/Übung — live in der Vorschau
+- Ernährung: Mahlzeit sofort gegen Tagesziel verrechnet, Ring rot bei Überschreitung

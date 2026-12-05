@@ -1,9 +1,10 @@
+import { DEFAULT_NUTRITION_GOALS } from './nutrition';
 import type { AppState } from './types';
 
 const STORAGE_KEY = 'traningsapp:v1';
 
 export function defaultState(): AppState {
-  return { version: 1, overrides: {}, profile: null, plan: null, completed: [], measurements: [] };
+  return { version: 1, overrides: {}, meals: [], nutritionGoals: DEFAULT_NUTRITION_GOALS, profile: null, plan: null, completed: [], measurements: [] };
 }
 
 export function loadState(storage: Pick<Storage, 'getItem'> = window.localStorage): AppState {
@@ -44,6 +45,8 @@ export function parseState(json: string): AppState | null {
       plan: parsed.plan ?? null,
       completed: Array.isArray(parsed.completed) ? parsed.completed : [],
       measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
+      meals: Array.isArray(parsed.meals) ? parsed.meals : [],
+      nutritionGoals: parsed.nutritionGoals ?? DEFAULT_NUTRITION_GOALS,
     };
   } catch {
     return null;

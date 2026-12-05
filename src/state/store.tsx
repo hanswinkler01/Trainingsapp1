@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 import { generatePlan } from '../domain/planGenerator';
 import { loadState, saveState, resetState } from '../domain/storage';
-import type { AppState, CompletedWorkout, Measurement, Profile } from '../domain/types';
+import type { AppState, CompletedWorkout, Meal, Measurement, NutritionGoals, Profile } from '../domain/types';
 
 type Action =
   | { type: 'onboarding'; profile: Profile }
@@ -10,6 +10,8 @@ type Action =
   | { type: 'override'; date: string; planDayIndex: number | null }
   | { type: 'import'; state: AppState }
   | { type: 'importLegacy'; workouts: CompletedWorkout[] }
+  | { type: 'meal'; meal: Meal }
+  | { type: 'nutritionGoals'; goals: NutritionGoals }
   | { type: 'reset' };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -30,6 +32,10 @@ function reducer(state: AppState, action: Action): AppState {
       return action.state;
     case 'importLegacy':
       return { ...state, completed: [...state.completed, ...action.workouts] };
+    case 'meal':
+      return { ...state, meals: [...state.meals, action.meal] };
+    case 'nutritionGoals':
+      return { ...state, nutritionGoals: action.goals };
     case 'reset':
       return resetState();
   }
@@ -43,6 +49,8 @@ interface Store {
   setOverride: (date: string, planDayIndex: number | null) => void;
   importState: (state: AppState) => void;
   importLegacy: (workouts: CompletedWorkout[]) => void;
+  addMeal: (meal: Meal) => void;
+  setNutritionGoals: (goals: NutritionGoals) => void;
   reset: () => void;
 }
 
@@ -64,6 +72,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setOverride: (date, planDayIndex) => dispatch({ type: 'override', date, planDayIndex }),
       importState: (state) => dispatch({ type: 'import', state }),
       importLegacy: (workouts) => dispatch({ type: 'importLegacy', workouts }),
+      addMeal: (meal) => dispatch({ type: 'meal', meal }),
+      setNutritionGoals: (goals) => dispatch({ type: 'nutritionGoals', goals }),
       reset: () => dispatch({ type: 'reset' }),
     }),
     [state],

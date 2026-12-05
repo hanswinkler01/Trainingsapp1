@@ -1,11 +1,12 @@
-import { IconCalendar, IconCoach, IconHome, IconPlan, IconStats, IconUser } from './icons';
+import { IconCalendar, IconCoach, IconHome, IconMeal, IconPlan, IconStats, IconUser } from './icons';
 
-export type Tab = 'today' | 'plan' | 'coach' | 'calendar' | 'progress' | 'profile';
+export type Tab = 'today' | 'plan' | 'coach' | 'nutrition' | 'calendar' | 'progress' | 'profile';
 
 const TABS: { id: Tab; label: string; icon: (p: { size?: number }) => JSX.Element }[] = [
   { id: 'today', label: 'Heute', icon: IconHome },
   { id: 'plan', label: 'Plan', icon: IconPlan },
   { id: 'coach', label: 'Coach', icon: IconCoach },
+  { id: 'nutrition', label: 'Essen', icon: IconMeal },
   { id: 'calendar', label: 'Kalender', icon: IconCalendar },
   { id: 'progress', label: 'Fortschritt', icon: IconStats },
   { id: 'profile', label: 'Profil', icon: IconUser },

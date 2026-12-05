@@ -1,6 +1,6 @@
 import { EXERCISES } from './exercises';
 import { progressionStepKg } from './strength';
-import type { CompletedWorkout, Plan, PlanDay, PlanExercise } from './types';
+import type { CompletedWorkout, Plan, PlanDay, PlanExercise, SetLog } from './types';
 
 export type AdjustmentKind = 'increase' | 'decrease' | 'maintain';
 
@@ -111,4 +111,26 @@ export function adaptationMaturity(completed: CompletedWorkout[]): number {
 export function adaptPlan(plan: Plan, completed: CompletedWorkout[]): Plan {
   // aktuell: Plan bleibt strukturell stabil, Empfehlungen werden nur angezeigt
   return plan;
+}
+
+export type WeightSuggestion = 'increase' | 'keep';
+
+export interface NextWeight {
+  kind: WeightSuggestion;
+  deltaKg: number;
+  note: string;
+}
+
+/**
+ * Sofortige Satz-Reaktion (Live):
+ * - alle Sätze mit Ziel-Wdh UND RIR >= 2 geschafft -> +2,5 kg fürs nächste Mal
+ * - sonst (weniger Wdh geschafft) -> Gewicht beibehalten
+ */
+export function nextWeightSuggestion(sets: SetLog[], targetReps: [number, number]): NextWeight | null {
+  if (sets.length === 0) return null;
+  const allTargetWithRir = sets.every((s) => s.reps >= targetReps[1] && (s.rir ?? 0) >= 2);
+  if (allTargetWithRir) {
+    return { kind: 'increase', deltaKg: PROGRESSION_STEP_KG, note: `Alle Sätze im Ziel mit RIR ≥ 2 — nächstes Mal +${PROGRESSION_STEP_KG} kg.` };
+  }
+  return { kind: 'keep', deltaKg: 0, note: 'Weniger Wdh geschafft — Gewicht beibehalten.' };
 }
