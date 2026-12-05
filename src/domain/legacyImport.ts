@@ -49,14 +49,29 @@ function slugify(name: string): string {
     .replace(/^_|_$/g, '');
 }
 
+/** Normalisiert Umlaute für robusteres Matching. */
+function normalizeName(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/ä/g, 'a')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u')
+    .replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 /** Mappt einen deutschen Übungsnamen aus der alten App auf die Datenbank (best effort). */
 export function matchExerciseId(legacyName: string): string {
-  const needle = legacyName.toLowerCase().trim();
-  const exact = EXERCISES.find((e) => e.name.toLowerCase() === needle);
+  const needle = normalizeName(legacyName);
+  const exact = EXERCISES.find((e) => normalizeName(e.name) === needle);
   if (exact) return exact.id;
-  const partial = EXERCISES.find(
-    (e) => e.name.toLowerCase().includes(needle) || needle.includes(e.name.toLowerCase()),
-  );
+  const partial = EXERCISES.find((e) => {
+    const n = normalizeName(e.name);
+    if (n.includes(needle) || needle.includes(n)) return true;
+    // Prefix-Match ab 5 Zeichen (fängt „Klimmzug“/„Klimmzüge“ ab)
+    return Math.min(n.length, needle.length) >= 5 && (needle.startsWith(n) || n.startsWith(needle));
+  });
   return partial?.id ?? `legacy:${slugify(legacyName)}`;
 }
 

@@ -56,3 +56,12 @@ describe('parseLegacySessions', () => {
     expect(w?.sets['barbell_bench']).toHaveLength(2);
   });
 });
+
+describe('matchExerciseId mit Umlauten', () => {
+  it('„Klimmzüge" matcht „Klimmzug"', () => {
+    expect(matchExerciseId('Klimmzüge')).toBe('pullup');
+  });
+  it('„Liegestütze mit Bank" matcht „Liegestütz"', () => {
+    expect(matchExerciseId('Liegestütze mit Bank')).toBe('pushup');
+  });
+});
