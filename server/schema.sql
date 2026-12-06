@@ -1,12 +1,23 @@
 -- server/schema.sql — SQLite-Schema der Fitness-App (fitness.db)
 -- Wird von server/db.ts beim ersten Start automatisch ausgeführt (CREATE IF NOT EXISTS).
+-- Bestehende DBs werden von migrate() in db.ts auf dieses Schema gehoben.
 
 PRAGMA journal_mode = WAL;   -- besseres Lese/Schreib-Verhalten (WAL-Dateien neben fitness.db)
-PRAGMA foreign_keys = ON;    -- Referentielle Integrität (workout_logs.exercise_id -> exercises.id)
+PRAGMA foreign_keys = ON;    -- Referentielle Integrität (z. B. workout_logs.user_id -> users.id)
 
--- 1) Nutzerprofil (Singleton: genau ein Datensatz, id = 1)
+-- 0) Nutzer (Multi-User-Login wie in der Meal-Prep-App: E-Mail + bcrypt-Hash, JWT-Session)
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,                       -- bcrypt-Hash, nie Klartext
+  name          TEXT NOT NULL,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- 1) Nutzerprofil (ein Datensatz pro User, user_id UNIQUE)
 CREATE TABLE IF NOT EXISTS user_profile (
-  id                  INTEGER PRIMARY KEY CHECK (id = 1),
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id             INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   goal                TEXT NOT NULL DEFAULT 'general'
                       CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance')),
   sex                 TEXT CHECK (sex IN ('m','w')),
@@ -22,7 +33,7 @@ CREATE TABLE IF NOT EXISTS user_profile (
   updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- 2) Übungsdatenbank (wird bei leerer Tabelle von server/seedExercises.js gefüllt)
+-- 2) Übungsdatenbank (global, wird bei leerer Tabelle von server/seedExercises.js gefüllt)
 CREATE TABLE IF NOT EXISTS exercises (
   id            TEXT PRIMARY KEY,                    -- Slug, z. B. 'barbell_bench'
   name          TEXT NOT NULL,                       -- z. B. 'Bankdrücken Langhantel'
@@ -35,9 +46,10 @@ CREATE TABLE IF NOT EXISTS exercises (
   cue           TEXT NOT NULL DEFAULT ''             -- 1 kurzer Satz zur sauberen Ausführung
 );
 
--- 3) Workout-Logs: ein Datensatz pro absolviertem Satz
+-- 3) Workout-Logs: ein Datensatz pro absolviertem Satz (pro User)
 CREATE TABLE IF NOT EXISTS workout_logs (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   date        TEXT NOT NULL,                         -- ISO-Datum yyyy-mm-dd
   exercise_id TEXT NOT NULL REFERENCES exercises(id),
   set_index   INTEGER NOT NULL DEFAULT 1,            -- Nummer des Satzes innerhalb der Übung
@@ -49,9 +61,10 @@ CREATE TABLE IF NOT EXISTS workout_logs (
 CREATE INDEX IF NOT EXISTS idx_workout_logs_date ON workout_logs(date);
 CREATE INDEX IF NOT EXISTS idx_workout_logs_exercise ON workout_logs(exercise_id);
 
--- 4) Ernährungs-Logs: ein Datensatz pro Mahlzeit/Eintrag
+-- 4) Ernährungs-Logs: ein Datensatz pro Mahlzeit/Eintrag (pro User)
 CREATE TABLE IF NOT EXISTS nutrition_logs (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   date       TEXT NOT NULL,                          -- ISO-Datum yyyy-mm-dd
   meal       TEXT NOT NULL,                          -- z. B. 'Frühstück', 'Abendessen'
   name       TEXT NOT NULL DEFAULT '',               -- Bezeichnung, z. B. 'Hähnchen mit Reis'
@@ -63,15 +76,29 @@ CREATE TABLE IF NOT EXISTS nutrition_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_nutrition_logs_date ON nutrition_logs(date);
 
--- 5) Trainingstage (0 = Montag .. 6 = Sonntag) — in den Einstellungen wählbar
+-- 5) Trainingstage (0 = Montag .. 6 = Sonntag) — pro User in den Einstellungen wählbar
 CREATE TABLE IF NOT EXISTS training_days (
-  weekday INTEGER PRIMARY KEY CHECK (weekday BETWEEN 0 AND 6),
-  label   TEXT NOT NULL DEFAULT ''            -- z. B. 'Training A'
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  label   TEXT NOT NULL DEFAULT '',            -- z. B. 'Training A'
+  PRIMARY KEY (user_id, weekday)
 );
 
 -- 6) Verschiebungen: Datum -> weekday des Trainings, das an diesem Tag stattdessen
---    geplant ist (-1 = Ruhetag an diesem Datum)
+--    geplant ist (-1 = Ruhetag an diesem Datum) — pro User
 CREATE TABLE IF NOT EXISTS training_overrides (
-  date    TEXT PRIMARY KEY,                    -- ISO yyyy-mm-dd
-  weekday INTEGER NOT NULL                     -- 0..6 = Trainingstag, -1 = Ruhetag
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date    TEXT NOT NULL,                       -- ISO yyyy-mm-dd
+  weekday INTEGER NOT NULL,                    -- 0..6 = Trainingstag, -1 = Ruhetag
+  PRIMARY KEY (user_id, date)
+);
+
+-- 7) Gewichts-Verlauf: ein Datensatz pro User und Tag (Upsert) — tägliches Wiegen
+CREATE TABLE IF NOT EXISTS weight_logs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date       TEXT NOT NULL,                    -- ISO yyyy-mm-dd
+  weight_kg  REAL NOT NULL CHECK (weight_kg > 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, date)
 );

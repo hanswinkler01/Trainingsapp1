@@ -1,17 +1,22 @@
 import { Router } from 'express';
+import type { DatabaseSync } from 'node:sqlite';
 import { getDb } from '../db.ts';
 import { dailyCalorieTarget, macrosFor } from '../../shared/algorithm.js';
 
 /**
- * server/routes/profile.ts — GET/PUT /api/profile
+ * server/routes/profile.ts — GET/PUT/DELETE /api/profile (pro User).
  *
- * Singleton-Profil (user_profile.id = 1). Beim Speichern werden Kalorienziel
- * und Makros automatisch mit der Engine (shared/algorithm.js) neu berechnet:
- * Zielkalorien je nach Ziel + Mesozyklus-Index (N2), Makro-Split (N8).
+ * Singleton-Profil je User (user_profile.user_id UNIQUE). Beim Speichern werden
+ * Kalorienziel und Makros automatisch mit der Engine (shared/algorithm.js) neu
+ * berechnet: Zielkalorien je nach Ziel + Mesozyklus-Index (N2), Makro-Split (N8).
+ *
+ * DELETE /api/profile löscht das Profil des Users — damit startet das Onboarding
+ * (ProfileSetup) beim nächsten App-Start von neu.
  */
 
 export interface ProfileRow {
   id: number;
+  user_id: number;
   goal: string;
   sex: string | null;
   age: number | null;
@@ -26,10 +31,38 @@ export interface ProfileRow {
   updated_at: string;
 }
 
+/** Kalorienziel + Makros aus einem Profil-Datensatz neu berechnen und speichern. */
+export function recalcTargets(db: DatabaseSync, p: ProfileRow): void {
+  const engineProfile = {
+    goal: p.goal,
+    sex: p.sex,
+    age: p.age,
+    heightCm: p.height_cm,
+    weightKg: p.weight_kg,
+    bodyFatPct: p.body_fat_pct,
+    pal: p.pal,
+  };
+  const kcal = dailyCalorieTarget(engineProfile as never, 1);
+  const macros = macrosFor(kcal, p.weight_kg, p.goal as never);
+  db.prepare(
+    `UPDATE user_profile SET calorie_target_kcal = ?, protein_g = ?, carbs_g = ?, fat_g = ?, updated_at = datetime('now')
+     WHERE id = ?`,
+  ).run(macros.kcal, macros.proteinG, macros.carbsG, macros.fatG, p.id);
+}
+
+/** Gewicht ändern (z. B. durch Gewichts-Logging für heute) + Ziele neu rechnen. */
+export function applyWeightChange(db: DatabaseSync, userId: number, weightKg: number): void {
+  const row = db.prepare('SELECT * FROM user_profile WHERE user_id = ?').get(userId) as unknown as ProfileRow | undefined;
+  if (!row) return; // noch kein Profil (Onboarding offen) — Gewicht steht nur im weight_logs
+  db.prepare('UPDATE user_profile SET weight_kg = ?, updated_at = datetime(\'now\') WHERE id = ?').run(weightKg, row.id);
+  const updated = db.prepare('SELECT * FROM user_profile WHERE id = ?').get(row.id) as unknown as ProfileRow;
+  recalcTargets(db, updated);
+}
+
 export const profileRouter = Router();
 
-profileRouter.get('/', (_req, res) => {
-  const row = getDb().prepare('SELECT * FROM user_profile WHERE id = 1').get() as ProfileRow | undefined;
+profileRouter.get('/', (req, res) => {
+  const row = getDb().prepare('SELECT * FROM user_profile WHERE user_id = ?').get(req.userId as number) as unknown as ProfileRow | undefined;
   res.json({ profile: row ?? null });
 });
 
@@ -67,16 +100,17 @@ profileRouter.put('/', (req, res) => {
 
   getDb()
     .prepare(
-      `INSERT INTO user_profile (id, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
+      `INSERT INTO user_profile (user_id, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
                                   calorie_target_kcal, protein_g, carbs_g, fat_g, updated_at)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-       ON CONFLICT(id) DO UPDATE SET
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(user_id) DO UPDATE SET
          goal=excluded.goal, sex=excluded.sex, age=excluded.age, height_cm=excluded.height_cm,
          weight_kg=excluded.weight_kg, body_fat_pct=excluded.body_fat_pct, pal=excluded.pal,
          calorie_target_kcal=excluded.calorie_target_kcal, protein_g=excluded.protein_g,
          carbs_g=excluded.carbs_g, fat_g=excluded.fat_g, updated_at=datetime('now')`,
     )
     .run(
+      req.userId as number,
       goal,
       profile.sex,
       profile.age,
@@ -89,6 +123,16 @@ profileRouter.put('/', (req, res) => {
       macros.carbsG,
       macros.fatG,
     );
-  const row = getDb().prepare('SELECT * FROM user_profile WHERE id = 1').get() as unknown as ProfileRow;
+  const row = getDb().prepare('SELECT * FROM user_profile WHERE user_id = ?').get(req.userId as number) as unknown as ProfileRow;
   res.json({ profile: row });
+});
+
+// Profil löschen -> Onboarding startet beim nächsten Laden neu
+profileRouter.delete('/', (req, res) => {
+  const info = getDb().prepare('DELETE FROM user_profile WHERE user_id = ?').run(req.userId as number);
+  if (Number(info.changes) === 0) {
+    res.status(404).json({ error: 'Profil nicht gefunden' });
+    return;
+  }
+  res.json({ ok: true });
 });

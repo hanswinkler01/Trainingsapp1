@@ -116,24 +116,29 @@ export function recommendForToday(exercise, lastSets) {
 
 // --- Dünne SQL-Leseadapter (db = node:sqlite DatabaseSync) ---
 
-/** Liefert die Sätze des letzten workout_logs-Eintrags einer Übung (neuestes Datum). */
-export function lastSetsForExercise(db, exerciseId) {
+/** Liefert die Sätze des letzten workout_logs-Eintrags einer Übung (neuestes Datum).
+ *  Mit userId (Multi-User) werden nur die Logs dieses Users berücksichtigt.
+ *  @param {any} db @param {string} exerciseId @param {number|null} [userId] */
+export function lastSetsForExercise(db, exerciseId, userId = null) {
+  const userFilter = userId != null ? 'AND user_id = ?' : '';
+  const params = userId != null ? [userId, exerciseId, exerciseId] : [exerciseId, exerciseId];
   return db
     .prepare(
       `SELECT w.set_index, w.weight_kg, w.reps, w.rir, w.date
        FROM workout_logs w
-       JOIN (SELECT MAX(date) AS d FROM workout_logs WHERE exercise_id = ?) t ON w.date = t.d
-       WHERE w.exercise_id = ?
+       JOIN (SELECT MAX(date) AS d FROM workout_logs WHERE exercise_id = ? ${userFilter}) t ON w.date = t.d
+       WHERE w.exercise_id = ? ${userFilter}
        ORDER BY w.set_index`,
     )
-    .all(exerciseId, exerciseId);
+    .all(...params);
 }
 
-/** Komplett-Empfehlung fürs heutige Training: Übung aus DB laden + último Log -> Progression. */
-export function todayRecommendation(db, exerciseId) {
+/** Komplett-Empfehlung fürs heutige Training: Übung aus DB laden + último Log -> Progression.
+ *  @param {any} db @param {string} exerciseId @param {number|null} [userId] */
+export function todayRecommendation(db, exerciseId, userId = null) {
   const exercise = db.prepare('SELECT * FROM exercises WHERE id = ?').get(exerciseId);
   if (!exercise) return null;
-  const lastSets = lastSetsForExercise(db, exerciseId);
+  const lastSets = lastSetsForExercise(db, exerciseId, userId);
   return { exercise, ...recommendForToday(exercise, lastSets) };
 }
 

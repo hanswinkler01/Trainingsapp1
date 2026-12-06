@@ -1,92 +1,99 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { getDb } from './db.ts';
 
 /**
- * server/auth.ts — Einzel-Login per Passwort aus Umgebungsvariable APP_PASSWORD.
+ * server/auth.ts — Multi-User-Login wie in der Meal-Prep-App.
  *
- * - Ist APP_PASSWORD gesetzt, ist die gesamte API (und damit die App-Daten) geschützt.
- * - Ist sie leer (lokale Entwicklung), ist die Auth deaktiviert (Log-Hinweis).
- * - Session: stateless HMAC-Token als Cookie `fitness_session`
- *   (HttpOnly, SameSite=Lax, Secure wenn hinter Caddy/HTTPS, 30 Tage gültig).
- *   Das Token wird aus APP_PASSWORD abgeleitet (HMAC-SHA256) und per
- *   timing-sicherem Vergleich geprüft — kein Session-Speicher nötig.
- * - Login-Rate-Limit: nach 5 fehlgeschlagenen Versuchen pro IP 15 Minuten Sperre.
+ * - Nutzer registrieren sich mit E-Mail + Passwort (bcrypt-Hash in der Tabelle `users`).
+ * - Login liefert ein JWT (Bearer-Token, 30 Tage gültig, Secret aus JWT_SECRET).
+ *   Das Frontend legt das Token in localStorage ab und schickt es als
+ *   `Authorization: Bearer <token>` — keine Cookies nötig.
+ * - requireUser: Middleware für alle geschützten /api-Routen, setzt req.userId.
+ * - DEVELOPER_EMAIL (kommagetrennt, server-seitige .env):developer-only Features
+ *   (z. B. kompletter DB-Backup-Download) und isDeveloper-Flag am User-Objekt.
+ * - JWT_SECRET fehlt: in Produktion (NODE_ENV=production) wird hart gefailed,
+ *   lokal/dev wird ein ephemerales Secret erzeugt (Sessions ungültig nach Neustart).
  */
 
-export const APP_PASSWORD = process.env.APP_PASSWORD ?? '';
-export const AUTH_REQUIRED = APP_PASSWORD.length > 0;
-
-const COOKIE_NAME = 'fitness_session';
-const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60; // 30 Tage
-const LOGIN_WINDOW_S = 15 * 60; // Sperrfenster
-const LOGIN_MAX_ATTEMPTS = 5;
-
-/** Aus dem Passwort abgeleitetes Session-Token (HMAC-SHA256, hex). */
-function expectedToken(): string {
-  return crypto.createHmac('sha256', APP_PASSWORD).update('traningsapp-session-v1').digest('hex');
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      userId?: number;
+    }
+  }
 }
 
-/** Passwort-Vergleich ohne Timing-Leck. */
-export function checkPassword(candidate: string): boolean {
-  if (!AUTH_REQUIRED) return true;
-  const a = Buffer.from(String(candidate));
-  const b = Buffer.from(APP_PASSWORD);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+let ephemeralSecret: string | null = null;
+
+/** JWT-Secret aus der Umgebung; dev ohne Secret -> ephemerales Secret mit Warnung. */
+export function jwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (secret) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET fehlt (in Produktion Pflicht — siehe .env.example)');
+  }
+  if (!ephemeralSecret) {
+    ephemeralSecret = crypto.randomBytes(32).toString('hex');
+    console.warn('WARNUNG: JWT_SECRET nicht gesetzt — ephemerales Secret erzeugt (nur Dev, Sessions ungültig nach Neustart)');
+  }
+  return ephemeralSecret;
 }
 
-/** Prüft das Session-Cookie der Anfrage. */
-export function isAuthenticated(req: Request): boolean {
-  if (!AUTH_REQUIRED) return true;
-  const m = new RegExp(`${COOKIE_NAME}=([a-f0-9]{64})`).exec(req.headers.cookie ?? '');
-  if (!m) return false;
-  const a = Buffer.from(m[1] ?? '');
-  const b = Buffer.from(expectedToken());
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+/** Signiert ein Session-JWT für einen User (30 Tage gültig). */
+export function signToken(userId: number): string {
+  return jwt.sign({ sub: userId }, jwtSecret(), { expiresIn: '30d' });
 }
 
-/** Set-Cookie-Header für eine erfolgreiche Anmeldung. */
-export function sessionCookieHeader(req: Request): string {
-  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-  return `${COOKIE_NAME}=${expectedToken()}; HttpOnly; SameSite=Lax${secure}; Path=/; Max-Age=${SESSION_MAX_AGE_S}`;
+/** Verifiziert ein Bearer-Token und liefert die userId (wirft bei ungültig). */
+export function verifyToken(token: string): number {
+  const payload = jwt.verify(token, jwtSecret()) as unknown as { sub: string | number };
+  return Number(payload.sub);
 }
 
-/** Cookie zum Abmelden. */
-export function clearCookieHeader(): string {
-  return `${COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
-}
-
-// --- Rate-Limit (In-Memory, pro IP) ---
-const attempts = new Map<string, { count: number; lockedUntil: number }>();
-
-function loginBlocked(ip: string): boolean {
-  const entry = attempts.get(ip);
-  if (!entry) return false;
-  if (entry.lockedUntil > Date.now()) return true;
-  // Nur abgelaufene Sperren aufräumen — sonst würde der Zähler nie akkumulieren
-  if (entry.lockedUntil > 0) attempts.delete(ip);
-  return false;
-}
-
-export function registerFailedLogin(ip: string): void {
-  const entry = attempts.get(ip) ?? { count: 0, lockedUntil: 0 };
-  entry.count += 1;
-  if (entry.count >= LOGIN_MAX_ATTEMPTS) entry.lockedUntil = Date.now() + LOGIN_WINDOW_S * 1000;
-  attempts.set(ip, entry);
-}
-
-export function isLoginBlocked(ip: string): boolean {
-  return loginBlocked(ip);
-}
-
-export function clearFailedLogins(ip: string): void {
-  attempts.delete(ip);
-}
-
-/** Express-Middleware: verlangt gültige Session für /api/* (außer Login/Auth/Health). */
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
-  if (!AUTH_REQUIRED || isAuthenticated(req)) {
-    next();
+/** Express-Middleware: verlangt gültiges Bearer-JWT, setzt req.userId. */
+export function requireUser(req: Request, res: Response, next: NextFunction): void {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Nicht angemeldet' });
     return;
   }
-  res.status(401).json({ error: 'Nicht angemeldet' });
+  try {
+    req.userId = verifyToken(header.slice('Bearer '.length));
+    next();
+  } catch {
+    res.status(401).json({ error: 'Token ungültig oder abgelaufen' });
+  }
+}
+
+/** Entwickler-Modus: nur für in DEVELOPER_EMAIL (kommagetrennt) hinterlegte E-Mails. */
+export function isDeveloperEmail(email: string): boolean {
+  const list = (process.env.DEVELOPER_EMAIL ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.toLowerCase());
+}
+
+/** Middleware: nur Developer (DEVELOPER_EMAIL) — z. B. für den DB-Backup-Download. */
+export function requireDeveloper(req: Request, res: Response, next: NextFunction): void {
+  const header = req.headers.authorization;
+  let email = '';
+  try {
+    const userId = header?.startsWith('Bearer ') ? verifyToken(header.slice('Bearer '.length)) : null;
+    if (userId == null) throw new Error('no token');
+    // E-Mail zum Token nachschlagen
+    const row = getDb().prepare('SELECT email FROM users WHERE id = ?').get(userId) as { email: string } | undefined;
+    email = row?.email ?? '';
+  } catch {
+    res.status(401).json({ error: 'Nicht angemeldet' });
+    return;
+  }
+  if (!isDeveloperEmail(email)) {
+    res.status(403).json({ error: 'Nur für Entwicklerzugang freigeschaltet' });
+    return;
+  }
+  next();
 }

@@ -2,14 +2,15 @@
 # - Service-Name: fitness-app (Caddy zeigt auf http://fitness-app:3000)
 # - KEIN externer Host-Port: Caddy hängt im selben Docker-Netzwerk davor.
 # - Persistentes Volume: fitness.db überlebt Neustarts/Updates.
-# - APP_PASSWORD wird aus der .env im selben Ordner gelesen (siehe .env.example).
+# - JWT_SECRET + DEVELOPER_EMAIL kommen aus der .env im selben Ordner (siehe .env.example).
 services:
   fitness-app:
     build: .
     container_name: fitness-app
     restart: unless-stopped
     environment:
-      - APP_PASSWORD=${APP_PASSWORD:?APP_PASSWORD fehlt in der .env}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET fehlt in der .env}
+      - DEVELOPER_EMAIL=${DEVELOPER_EMAIL:-}
       - PORT=3000
       - FITNESS_DB=/data/fitness.db
       - NODE_ENV=production

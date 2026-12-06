@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { api, type ProfileRow } from './api';
+import { api, getToken, type ProfileRow, type User } from './api';
 import { Dashboard } from './ui/Dashboard';
 import { Workout } from './ui/Workout';
 import { NutritionTracker } from './ui/NutritionTracker';
 import { ProfileSetup } from './ui/ProfileSetup';
 import { Settings } from './ui/Settings';
 import { Login } from './ui/Login';
+import { Datenschutz } from './ui/Datenschutz';
 import { IconHome, IconDumbbell, IconMeal, IconUser } from './ui/icons';
 
 /**
  * App-Shell — Mobile-First (max-w-md, Bottom-Nav), dunkles Theme (data-theme="mci").
- * Tabs: Heute · Workout · Essen · Einstellungen.
- * Auth: wenn der Server APP_PASSWORD verlangt und keine Session besteht, wird
- * zuerst der Login-Screen angezeigt (alle API-Daten sind serverseitig geschützt).
- * Daten kommen live von der API (SQLite), Empfehlungen direkt aus shared/algorithm.js.
+ * Tabs: Heute · Workout · Essen · Profil (Einstellungen).
+ *
+ * Auth (Multi-User wie in der Meal-Prep-App): JWT-Token in localStorage, beim Start
+ * wird /api/auth/me geprüft. Ohne gültigen Token erscheint der Login-/Registrier-Screen.
+ * Alle API-Daten sind serverseitig pro User getrennt und per Bearer-Token geschützt.
+ * Ohne Profil (neu registriert oder Onboarding-Neustart) erscheint der Profil-Setup.
  */
 
 type Tab = 'dashboard' | 'workout' | 'nutrition' | 'settings';
@@ -27,24 +30,38 @@ const TABS: { id: Tab; label: string; icon: (p: { size?: number }) => JSX.Elemen
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('dashboard');
-  const [auth, setAuth] = useState<{ required: boolean; authenticated: boolean } | undefined>(undefined);
+  const [user, setUser] = useState<User | null | undefined>(undefined); // undefined = lädt
   const [profile, setProfile] = useState<ProfileRow | null | undefined>(undefined);
+  const [showDatenschutz, setShowDatenschutz] = useState(false);
 
-  const loadAuth = () => api.getAuth().then(setAuth).catch(() => setAuth({ required: false, authenticated: true }));
+  // Session prüfen: Token vorhanden -> /api/auth/me, sonst Login-Screen
   useEffect(() => {
-    loadAuth();
+    if (!getToken()) {
+      setUser(null);
+      return;
+    }
+    api
+      .me()
+      .then((d) => setUser(d.user))
+      .catch(() => setUser(null));
   }, []);
+
   useEffect(() => {
-    if (auth?.authenticated) {
+    if (user) {
       api.getProfile().then((r) => setProfile(r.profile)).catch(() => setProfile(null));
     }
-  }, [auth?.authenticated]);
+  }, [user]);
 
-  if (auth === undefined) {
+  if (user === undefined) {
     return <div className="p-8 text-center text-base-content/60">Lade…</div>;
   }
-  if (auth.required && !auth.authenticated) {
-    return <Login onSuccess={loadAuth} />;
+  if (!user) {
+    return (
+      <>
+        <Login onSuccess={setUser} onShowDatenschutz={() => setShowDatenschutz(true)} />
+        {showDatenschutz && <Datenschutz user={null} onClose={() => setShowDatenschutz(false)} onAccountDeleted={() => setUser(null)} />}
+      </>
+    );
   }
   if (profile === undefined) {
     return <div className="p-8 text-center text-base-content/60">Lade…</div>;
@@ -59,7 +76,21 @@ export default function App() {
         {tab === 'dashboard' && <Dashboard profile={profile} onNavigate={setTab} />}
         {tab === 'workout' && <Workout />}
         {tab === 'nutrition' && <NutritionTracker profile={profile} />}
-        {tab === 'settings' && <Settings profile={profile} onLoggedOut={loadAuth} />}
+        {tab === 'settings' && (
+          <Settings
+            profile={profile}
+            user={user}
+            onLoggedOut={() => setUser(null)}
+            onProfileReset={() => setProfile(null)}
+            onProfileChanged={setProfile}
+            onShowDatenschutz={() => setShowDatenschutz(true)}
+          />
+        )}
+        <footer className="mt-8 pb-2 text-center">
+          <button type="button" className="link link-hover text-xs text-base-content/50" onClick={() => setShowDatenschutz(true)}>
+            Datenschutzerklärung
+          </button>
+        </footer>
       </main>
       <nav
         className="nav-3d fixed bottom-3 left-3 right-3 z-10 flex items-center justify-around rounded-full border border-base-300 bg-base-100 px-2 py-2 shadow-card"
@@ -85,6 +116,9 @@ export default function App() {
           );
         })}
       </nav>
+      {showDatenschutz && (
+        <Datenschutz user={user} onClose={() => setShowDatenschutz(false)} onAccountDeleted={() => setUser(null)} />
+      )}
     </>
   );
 }

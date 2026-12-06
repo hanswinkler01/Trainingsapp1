@@ -2,12 +2,12 @@ import { Router } from 'express';
 import { getDb } from '../db.ts';
 
 /**
- * server/routes/schedule.ts — Trainingstage & Verschiebungen
+ * server/routes/schedule.ts — Trainingstage & Verschiebungen (pro User, req.userId as number)
  *
  * Konvention: weekday 0 = Montag .. 6 = Sonntag.
  *
  * GET    /api/schedule                  — { days, overrides, today }
- * PUT    /api/schedule/days             — { weekdays: number[] } ersetzt die Trainingstage
+ * PUT    /api/schedule/days             — { weekdays: number[] } ersetzt die Trainingstage des Users
  * POST   /api/schedule/move             — { from, to } verschiebt das Training von `from` nach `to`
  * DELETE /api/schedule/overrides/:date  — Verschiebung/Ruhetag an einem Datum aufheben
  */
@@ -32,11 +32,15 @@ interface OverrideRow {
   weekday: number;
 }
 
-/** Aktueller Stand: Tage, Verschiebungen, Info für heute. */
-function scheduleInfo() {
+/** Aktueller Stand: Tage, Verschiebungen, Info für heute — nur Daten des Users. */
+function scheduleInfo(userId: number) {
   const db = getDb();
-  const days = db.prepare('SELECT weekday, label FROM training_days ORDER BY weekday').all() as unknown as DayRow[];
-  const overrides = db.prepare('SELECT date, weekday FROM training_overrides ORDER BY date').all() as unknown as OverrideRow[];
+  const days = db
+    .prepare('SELECT weekday, label FROM training_days WHERE user_id = ? ORDER BY weekday')
+    .all(userId) as unknown as DayRow[];
+  const overrides = db
+    .prepare('SELECT date, weekday FROM training_overrides WHERE user_id = ? ORDER BY date')
+    .all(userId) as unknown as OverrideRow[];
   const t = todayISO();
   const wd = wdOf(t);
   const ov = overrides.find((o) => o.date === t);
@@ -56,8 +60,8 @@ function scheduleInfo() {
   };
 }
 
-scheduleRouter.get('/', (_req, res) => {
-  res.json(scheduleInfo());
+scheduleRouter.get('/', (req, res) => {
+  res.json(scheduleInfo(req.userId as number));
 });
 
 scheduleRouter.put('/days', (req, res) => {
@@ -72,10 +76,11 @@ scheduleRouter.put('/days', (req, res) => {
     return;
   }
   const db = getDb();
-  db.prepare('DELETE FROM training_days').run();
-  const stmt = db.prepare('INSERT INTO training_days (weekday, label) VALUES (?, ?)');
-  [...wds.map(Number)].sort((a, b) => a - b).forEach((w, i) => stmt.run(w, `Training ${'ABCDEFG'[i]}`));
-  res.json(scheduleInfo());
+  const userId = req.userId as number;
+  db.prepare('DELETE FROM training_days WHERE user_id = ?').run(userId);
+  const stmt = db.prepare('INSERT INTO training_days (user_id, weekday, label) VALUES (?, ?, ?)');
+  [...wds.map(Number)].sort((a, b) => a - b).forEach((w, i) => stmt.run(userId, w, `Training ${'ABCDEFG'[i]}`));
+  res.json(scheduleInfo(userId));
 });
 
 scheduleRouter.post('/move', (req, res) => {
@@ -85,18 +90,21 @@ scheduleRouter.post('/move', (req, res) => {
     return;
   }
   const db = getDb();
-  const ovFrom = db.prepare('SELECT weekday FROM training_overrides WHERE date = ?').get(from) as { weekday: number } | undefined;
+  const userId = req.userId as number;
+  const ovFrom = db.prepare('SELECT weekday FROM training_overrides WHERE user_id = ? AND date = ?').get(userId, from) as
+    | { weekday: number }
+    | undefined;
   const wd = ovFrom ? ovFrom.weekday : wdOf(from);
   // Ziel-Datum bekommt das Training
-  db.prepare('INSERT OR REPLACE INTO training_overrides (date, weekday) VALUES (?, ?)').run(to, wd);
+  db.prepare('INSERT OR REPLACE INTO training_overrides (user_id, date, weekday) VALUES (?, ?, ?)').run(userId, to, wd);
   // Ursprung: Ruhetag (wenn dort regulär trainiert würde), sonst Verschiebung zurücknehmen
   if (!ovFrom) {
-    const isTrainingWd = db.prepare('SELECT 1 AS x FROM training_days WHERE weekday = ?').get(wdOf(from));
-    if (isTrainingWd) db.prepare('INSERT OR REPLACE INTO training_overrides (date, weekday) VALUES (?, -1)').run(from);
+    const isTrainingWd = db.prepare('SELECT 1 AS x FROM training_days WHERE user_id = ? AND weekday = ?').get(userId, wdOf(from));
+    if (isTrainingWd) db.prepare('INSERT OR REPLACE INTO training_overrides (user_id, date, weekday) VALUES (?, ?, -1)').run(userId, from);
   } else {
-    db.prepare('DELETE FROM training_overrides WHERE date = ?').run(from);
+    db.prepare('DELETE FROM training_overrides WHERE user_id = ? AND date = ?').run(userId, from);
   }
-  res.json(scheduleInfo());
+  res.json(scheduleInfo(userId));
 });
 
 scheduleRouter.delete('/overrides/:date', (req, res) => {
@@ -104,6 +112,7 @@ scheduleRouter.delete('/overrides/:date', (req, res) => {
     res.status(400).json({ error: 'ungültiges Datum' });
     return;
   }
-  getDb().prepare('DELETE FROM training_overrides WHERE date = ?').run(req.params.date);
-  res.json(scheduleInfo());
+  const userId = req.userId as number;
+  getDb().prepare('DELETE FROM training_overrides WHERE user_id = ? AND date = ?').run(userId, req.params.date);
+  res.json(scheduleInfo(userId));
 });

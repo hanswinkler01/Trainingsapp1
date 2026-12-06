@@ -14,10 +14,22 @@ Vite + React 18 + TypeScript (strict), Tailwind 3 + DaisyUI 4 mit Corporate Desi
 ```bash
 npm install
 npm run dev        # Dev-Server (http://localhost:5173)
+npm run server     # API-Server (http://localhost:3001, Vite proxied /api dorthin)
 npm test           # Vitest
 npm run typecheck  # tsc
 npm run build      # Produktion-Build
 ```
+
+## Server, Multi-User-Login & Datenschutz
+
+Der Express-Server (`server/`, SQLite via `node:sqlite`) liefert die API und in Produktion (`npm start`) auch das gebaute Frontend aus `dist/`.
+
+- **Login wie in der Meal-Prep-App:** Registrierung/Anmeldung mit E-Mail + Passwort (bcrypt-Hash), Session als JWT-Bearer-Token (localStorage, 30 Tage). Rate-Limit auf Login/Register, Security-Header via helmet, CORS-Allowlist.
+- **Multi-User:** alle Daten (Profil, Workout-Logs, Ernährung, Trainingstage, Gewicht) sind per `user_id` strikt getrennt; `ON DELETE CASCADE` löscht bei Account-Löschung (`DELETE /api/auth/me`) alle Daten des Users. Legacy-Daten einer alten Single-User-DB werden automatisch dem ersten registrierten User zugeordnet.
+- **Env:** `JWT_SECRET` (Produktion Pflicht, siehe `.env.example`), `DEVELOPER_EMAIL` (nur diese Accounts dürfen `/api/backup` — die komplette DB — herunterladen), `FITNESS_DB`, `PORT`.
+- **Datenschutz:** Datenschutzerklärung als Overlay (Registrierung mit Consent-Checkbox, Footer-Link, Einstellungen). DSGVO-Rechte inkl. Account-Löschung direkt in der Erklärung.
+- **Gewichtsverlauf:** tägliches Wiegen im Profil-Tab (`/api/weight`, Upsert pro Tag); heutiges Gewicht fließt automatisch ins Profil und die Kalorien-/Makro-Berechnung ein.
+- **Onboarding neu starten:** in den Einstellungen — löscht das Profil (`DELETE /api/profile`), der Profil-Setup erscheint wieder.
 
 ## Struktur
 

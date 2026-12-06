@@ -31,5 +31,5 @@ VOLUME ["/data"]
 
 EXPOSE 3000
 
-# APP_PASSWORD kommt zur Laufzeit aus der Umgebung (docker-compose/.env) — nie ins Image backen!
+# JWT_SECRET (Login-Sessions) kommt zur Laufzeit aus der Umgebung (docker-compose/.env) — nie ins Image backen!
 CMD ["node", "server/index.ts"]

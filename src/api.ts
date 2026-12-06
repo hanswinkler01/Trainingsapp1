@@ -1,10 +1,42 @@
 /**
  * src/api.ts — Typed API-Client für die Fitness-API (Express auf :3001,
  * im Dev per Vite-Proxy über /api erreichbar).
+ *
+ * Auth (Multi-User wie in der Meal-Prep-App): JWT-Bearer-Token liegt in
+ * localStorage (traningsapp_token) und wird bei jedem Request als
+ * `Authorization: Bearer <token>` mitgeschickt.
  */
+
+const TOKEN_KEY = 'traningsapp_token';
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+  isDeveloper: boolean;
+  createdAt: string;
+}
 
 export interface ProfileRow {
   id: number;
+  user_id: number;
   goal: string;
   sex: string | null;
   age: number | null;
@@ -96,13 +128,28 @@ export interface ScheduleInfo {
   today: { date: string; weekday: number; isTrainingDay: boolean; label: string };
 }
 
+export interface WeightEntry {
+  date: string; // yyyy-mm-dd
+  weight_kg: number;
+  created_at: string;
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getToken();
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
     ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers ?? {}),
+    },
   });
-  if (!res.ok) throw new Error(`API-Fehler ${res.status}: ${await res.text()}`);
-  return (await res.json()) as T;
+  if (res.status === 204) return undefined as T;
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ApiError(res.status, (body as { error?: string }).error ?? `API-Fehler ${res.status}`);
+  }
+  return body as T;
 }
 
 /** Heutiges Datum als ISO yyyy-mm-dd (lokale Zeit). */
@@ -114,12 +161,45 @@ export function todayISO(): string {
 }
 
 export const api = {
-  getAuth: () => req<{ required: boolean; authenticated: boolean }>('/api/auth'),
-  login: (password: string) => req<{ ok: boolean }>('/api/login', { method: 'POST', body: JSON.stringify({ password }) }),
-  logout: () => req<{ ok: boolean }>('/api/logout', { method: 'POST' }),
+  // --- Auth (Multi-User, JWT) ---
+  register: (name: string, email: string, password: string) =>
+    req<{ token: string; user: User }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name, email, password }),
+    }).then((d) => {
+      setToken(d.token);
+      return d;
+    }),
+  login: (email: string, password: string) =>
+    req<{ token: string; user: User }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }).then((d) => {
+      setToken(d.token);
+      return d;
+    }),
+  me: () => req<{ user: User }>('/api/auth/me'),
+  logout: () => {
+    setToken(null);
+  },
+  deleteAccount: () => req<void>('/api/auth/me', { method: 'DELETE' }).then(() => setToken(null)),
+
+  // --- Profil ---
   getProfile: () => req<{ profile: ProfileRow | null }>('/api/profile'),
   saveProfile: (body: Record<string, unknown>) =>
     req<{ profile: ProfileRow }>('/api/profile', { method: 'PUT', body: JSON.stringify(body) }),
+  deleteProfile: () => req<{ ok: boolean }>('/api/profile', { method: 'DELETE' }), // Onboarding neu starten
+
+  // --- Gewichts-Verlauf ---
+  getWeight: () => req<{ entries: WeightEntry[] }>('/api/weight'),
+  saveWeight: (weightKg: number, date?: string) =>
+    req<{ entry: WeightEntry }>('/api/weight', {
+      method: 'POST',
+      body: JSON.stringify({ weight_kg: weightKg, ...(date ? { date } : {}) }),
+    }),
+  deleteWeight: (date: string) => req<{ ok: boolean }>(`/api/weight/${date}`, { method: 'DELETE' }),
+
+  // --- Workouts / Ernährung / Schedule ---
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
   getTodayWorkout: () => req<{ exercises: WorkoutEntry[] }>('/api/workouts/today'),
