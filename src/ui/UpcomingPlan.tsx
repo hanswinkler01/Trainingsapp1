@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, todayISO, type DropRow, type ExerciseRow, type SwapRow, type WorkoutEntry } from '../api';
+import { ExerciseDetailsPanel } from './ExerciseDetails';
 
 /**
  * UpcomingPlan — Vorschau der bevorstehenden Trainingstage im Workout-Bereich.
@@ -150,6 +151,7 @@ function DayPlan({ date }: { date: string }) {
                     {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group} · {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.default_sets}×
                     {ex.target_reps}
                   </span>
+                  <ExerciseDetailsPanel exerciseId={ex.id} />
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
                   {swapToMe ? (

@@ -35,13 +35,27 @@ exercisesRouter.get('/', (req, res) => {
   res.json({ exercises: rows });
 });
 
+// Eine Übung inkl. Anleitung (exercise_details: Muskelgruppe, Ausführung, Tipps, Quelle)
 exercisesRouter.get('/:id', (req, res) => {
-  const row = getDb().prepare('SELECT * FROM exercises WHERE id = ?').get(req.params.id);
+  const row = getDb()
+    .prepare(
+      `SELECT e.*, d.muscle_primary, d.howto, d.tips, d.source, d.license
+       FROM exercises e LEFT JOIN exercise_details d ON d.exercise_id = e.id
+       WHERE e.id = ?`,
+    )
+    .get(req.params.id) as (Record<string, unknown> & { muscle_primary?: string | null }) | undefined;
   if (!row) {
     res.status(404).json({ error: 'Übung nicht gefunden' });
     return;
   }
-  res.json({ exercise: row });
+  const { muscle_primary, howto, tips, source, license, ...exercise } = row;
+  res.json({
+    exercise,
+    details:
+      muscle_primary != null
+        ? { exercise_id: req.params.id, muscle_primary, howto, tips, source, license }
+        : null,
+  });
 });
 
 // Alternativübungen für den Tausch im Workout: gleiche Muskelgruppe, verfügbares Equipment

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedExercisesIfEmpty } from './seedExercises.js';
+import { seedExerciseDetailsIfEmpty } from './seedExerciseDetails.js';
 
 /**
  * server/db.ts — SQLite-Datenbank-Setup (fitness.db).
@@ -39,6 +40,7 @@ export function getDb(): DatabaseSync {
   db.exec(schema);
   migrate(db);
   seedExercisesIfEmpty(db); // 40 Grundübungen, nur wenn `exercises` leer ist
+  seedExerciseDetailsIfEmpty(db); // Übungs-Anleitungen (Wikipedia), nur wenn `exercise_details` leer ist
   assignLegacyData(db); // legacy Daten (user_id NULL) dem ersten User zuordnen
   return db;
 }

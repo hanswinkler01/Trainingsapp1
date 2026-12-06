@@ -34,6 +34,17 @@ CREATE TABLE IF NOT EXISTS user_profile (
   updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- 1b) Übungs-Anleitungen (global, Seed aus server/exerciseDetails.data.js — Quelle: de.wikipedia.org, CC BY-SA 4.0)
+CREATE TABLE IF NOT EXISTS exercise_details (
+  exercise_id    TEXT PRIMARY KEY REFERENCES exercises(id) ON DELETE CASCADE,
+  muscle_primary TEXT NOT NULL DEFAULT '',        -- Zielmuskelgruppe, z. B. 'Brust'
+  howto          TEXT NOT NULL DEFAULT '',        -- Ausführung (Wikipedia-Lead + Abschnitt "Ausführung")
+  tips           TEXT NOT NULL DEFAULT '',        -- Worauf achten (cue + ggf. "Häufige Fehler")
+  source         TEXT NOT NULL DEFAULT '',        -- Quellen-URL je Übung
+  license        TEXT NOT NULL DEFAULT '',        -- z. B. 'CC BY-SA 4.0 (de.wikipedia.org)'
+  updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- 2) Übungsdatenbank (global, wird bei leerer Tabelle von server/seedExercises.js gefüllt)
 CREATE TABLE IF NOT EXISTS exercises (
   id            TEXT PRIMARY KEY,                    -- Slug, z. B. 'barbell_bench'

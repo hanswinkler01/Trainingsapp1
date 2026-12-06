@@ -64,6 +64,16 @@ export interface ExerciseRow {
   cue: string;
 }
 
+/** Anleitung zu einer Übung (Quelle: Wikipedia, CC BY-SA — siehe source/license). */
+export interface ExerciseDetails {
+  exercise_id: string;
+  muscle_primary: string;
+  howto: string;
+  tips: string;
+  source: string;
+  license: string;
+}
+
 /** Aus einem Trainingstag entfernte Übung (nicht aus der DB). */
 export interface DropRow {
   date: string;
@@ -226,6 +236,7 @@ export const api = {
   // --- Workouts / Ernährung / Schedule ---
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
+  getExercise: (id: string) => req<{ exercise: ExerciseRow; details: ExerciseDetails | null }>(`/api/exercises/${id}`),
   getTodayWorkout: () =>
     req<{ exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[]; date: string; label: string; isTrainingDay: boolean }>(
       '/api/workouts/today',

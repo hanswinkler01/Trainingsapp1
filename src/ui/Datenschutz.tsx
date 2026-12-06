@@ -70,6 +70,11 @@ export function Datenschutz({
               berechneten Kalorien-/Makroziele
             </li>
             <li>
+              <strong>Übungs-Anleitungen:</strong> statische Texte (Ausführung, Zielmuskel, Tipps) je Übung — einmalig beim Build aus der
+              deutschen Wikipedia (de.wikipedia.org, Lizenz CC BY-SA 4.0) bezogen und lokal in der DB gespeichert; Quelle und Lizenz
+              sind pro Übung in der App einsehbar. Zur Laufzeit werden dazu keine Daten übertragen.
+            </li>
+            <li>
               <strong>Server-Logs:</strong> IP-Adresse, Zeitstempel, abgerufene Seite (kurzzeitig, zur Sicherheit)
             </li>
           </ul>

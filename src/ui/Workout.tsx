@@ -4,6 +4,7 @@ import { CFG } from '../../shared/config';
 import { adjustWorkout, parseRepsRange, progressionStepKg, recommendNextSet } from '../../shared/algorithm.js';
 import { IconCheck, IconDumbbell } from './icons';
 import { UpcomingPlan } from './UpcomingPlan';
+import { ExerciseDetailsPanel } from './ExerciseDetails';
 
 /**
  * Workout — Pre-Workout-Check-in + aktiver Satz-Tracker.
@@ -424,6 +425,7 @@ export function Workout() {
               {nextHint[ex.id] && !allSetsDone(ex) && (
                 <p className="mt-0.5 text-xs font-medium text-primary">{nextHint[ex.id]?.note}</p>
               )}
+              <ExerciseDetailsPanel exerciseId={ex.id} />
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {ex.swappedFrom && (
