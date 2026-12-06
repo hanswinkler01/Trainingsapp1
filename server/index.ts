@@ -66,10 +66,26 @@ const allowedOrigins = new Set([
   `http://${host}.fritz.box:5173`,
   ...(process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
 ]);
+// Same-Origin-Anfragen immer erlauben: wenn der Origin-Host zum Host-Header passt
+// (hinter Caddy der tatsächlich angesprochene Host, z. B. https://fitness.einfach-vorgekocht.de),
+// wird der Origin-Header neutralisiert — die cors-Allowlist unten sieht dann keinen Origin
+// und erlaubt die Anfrage. Sonst würde jeder POST aus der eigenen App mit 500 abgelehnt.
+app.use((req, _res, next) => {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  if (origin && host) {
+    try {
+      if (new URL(origin).host === host) delete req.headers.origin;
+    } catch {
+      // ungültiger Origin bleibt stehen und wird von cors abgelehnt
+    }
+  }
+  next();
+});
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin) return cb(null, true); // same-origin, curl, native Apps
+      if (!origin) return cb(null, true); // kein Origin-Header (curl, native Apps, same-origin s. o.)
       let hostname = '';
       try {
         hostname = new URL(origin).hostname;
