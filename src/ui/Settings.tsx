@@ -1,13 +1,30 @@
 import { useEffect, useState } from 'react';
-import { api, type ProfileRow, type ScheduleInfo, type User } from '../api';
+import { api, type EquipmentInfo, type ProfileRow, type ScheduleInfo, type User } from '../api';
 import { IconUser } from './icons';
 import { WeightTracker } from './WeightTracker';
 
 /**
- * Einstellungen — Account (Multi-User-Login), Profil-Übersicht, Gewichts-Tracker
- * (tägliches Wiegen + Verlauf), Trainingstage, Onboarding-Neustart, Backup
+ * Einstellungen — Account (Multi-User-Login), Profil-Übersicht, Zyklus-Ziel
+ * (Änderung rechnet Kalorien/Makros sofort neu, N2), Equipment-Auswahl (filtert
+ * die Übungen), Gewichts-Tracker, Trainingstage, Onboarding-Neustart, Backup
  * (nur Developer) und Datenschutzerklärung.
  */
+
+const GOAL_LABELS: Record<string, string> = {
+  muscle: 'Muskelaufbau',
+  fat_loss: 'Körperfett verlieren',
+  maintenance: 'Halten',
+  recomp: 'Recomposition',
+  general: 'Allgemein fit',
+};
+
+const EQUIPMENT_LABELS: Record<string, string> = {
+  barbell: 'Langhantel',
+  dumbbell: 'Kurzhanteln',
+  machine: 'Maschinen',
+  cable: 'Kabelzug',
+  bodyweight: 'Körpergewicht',
+};
 
 const WD_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -30,13 +47,57 @@ export function Settings({
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [goal, setGoal] = useState(profile.goal);
+  const [goalSaving, setGoalSaving] = useState(false);
+  const [goalMsg, setGoalMsg] = useState('');
+  const [equipment, setEquipment] = useState<EquipmentInfo | null>(null);
+  const [equipmentSelected, setEquipmentSelected] = useState<Set<string>>(new Set());
+  const [equipmentSaving, setEquipmentSaving] = useState(false);
 
   useEffect(() => {
     api.getSchedule().then((s) => {
       setSchedule(s);
       setSelected(new Set(s.days.map((d) => d.weekday)));
     }).catch(console.error);
+    api.getEquipment().then((e) => {
+      setEquipment(e);
+      setEquipmentSelected(new Set(e.selected));
+    }).catch(console.error);
   }, []);
+
+  const changeGoal = async (g: string) => {
+    setGoal(g);
+    setGoalSaving(true);
+    setGoalMsg('');
+    try {
+      const { profile: p } = await api.saveGoal(g);
+      onProfileChanged(p);
+      setGoalMsg(`Kalorienziel jetzt ${p.calorie_target_kcal} kcal — Makros neu gerechnet.`);
+    } catch (err) {
+      setGoalMsg(err instanceof Error ? err.message : 'Speichern fehlgeschlagen');
+    } finally {
+      setGoalSaving(false);
+    }
+  };
+
+  const toggleEquipment = (eq: string) => {
+    setEquipmentSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(eq)) next.delete(eq);
+      else next.add(eq);
+      return next;
+    });
+  };
+
+  const saveEquipment = async () => {
+    setEquipmentSaving(true);
+    try {
+      const e = await api.saveEquipment([...equipmentSelected]);
+      setEquipment(e);
+    } finally {
+      setEquipmentSaving(false);
+    }
+  };
 
   const toggle = (wd: number) => {
     setSelected((prev) => {
@@ -130,6 +191,62 @@ export function Settings({
             </dd>
           </div>
         </dl>
+      </section>
+
+      {/* Zyklus-Ziel */}
+      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+        <h2 className="font-semibold">Zyklus</h2>
+        <p className="mt-0.5 text-xs text-base-content/60">
+          Aktueller Mesozyklus: Nr. {Math.max(1, profile.meso_cycle_index)} (6 Wochen). Das Zyklus-Ziel steuert Kalorienziel
+          &amp; Makros (N2: ab Zyklus 1 Überschuss/Defizit).
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <select
+            className="select field-3d flex-1 text-sm"
+            value={goal}
+            disabled={goalSaving}
+            onChange={(e) => void changeGoal(e.target.value)}
+            aria-label="Zyklus-Ziel"
+          >
+            {Object.entries(GOAL_LABELS).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {goalSaving && <span className="text-xs text-base-content/50">rechnet…</span>}
+        </div>
+        {goalMsg && <p className="mt-2 text-xs text-success">{goalMsg}</p>}
+      </section>
+
+      {/* Equipment */}
+      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+        <h2 className="font-semibold">Equipment</h2>
+        <p className="mt-0.5 text-xs text-base-content/60">
+          Wähle, welches Gerät dir zur Verfügung steht — Übungen und Alternativen werden danach gefiltert.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(equipment?.all ?? Object.keys(EQUIPMENT_LABELS)).map((eq) => {
+            const active = equipmentSelected.has(eq);
+            return (
+              <button
+                key={eq}
+                className={`btn btn-sm rounded-full ${active ? 'btn-primary' : 'btn-outline'}`}
+                aria-pressed={active}
+                onClick={() => toggleEquipment(eq)}
+              >
+                {EQUIPMENT_LABELS[eq] ?? eq}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          className="btn btn-3d btn-primary mt-3 w-full"
+          disabled={equipmentSaving || equipmentSelected.size === 0}
+          onClick={() => void saveEquipment()}
+        >
+          {equipmentSaving ? 'Speichere…' : 'Equipment speichern'}
+        </button>
       </section>
 
       {/* Körpergewicht */}

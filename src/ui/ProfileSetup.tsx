@@ -8,9 +8,9 @@ import { CFG } from '../../shared/config';
  */
 const GOALS = [
   ['muscle', 'Muskelaufbau'],
-  ['fat_loss', 'Fettabbau'],
+  ['fat_loss', 'Körperfett verlieren'],
+  ['maintenance', 'Halten'],
   ['recomp', 'Recomposition'],
-  ['maintenance', 'Erhalt'],
   ['general', 'Allgemein fit'],
 ] as const;
 
@@ -68,7 +68,7 @@ export function ProfileSetup({ onSaved }: { onSaved: (p: ProfileRow) => void }) 
       </header>
       <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
         <label className="block text-sm">
-          Ziel
+          Ziel im kommenden Zyklus
           <select className="select field-3d mt-1 w-full" value={form.goal} onChange={(e) => set('goal', e.target.value)}>
             {GOALS.map(([v, label]) => (
               <option key={v} value={v}>
@@ -76,6 +76,9 @@ export function ProfileSetup({ onSaved }: { onSaved: (p: ProfileRow) => void }) 
               </option>
             ))}
           </select>
+          <span className="mt-1 block text-xs text-base-content/50">
+            Wird automatisch auf Kalorienziel &amp; Makros übertragen (Überschuss/Defizit je Ziel, N2).
+          </span>
         </label>
         <div className="grid grid-cols-2 gap-2 text-sm">
           <label className="block">

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS user_profile (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id             INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  meso_cycle_index    INTEGER NOT NULL DEFAULT 1,     -- aktueller Mesozyklus (0-basiert intern, ab 1 = Ziel greift, N2)
   goal                TEXT NOT NULL DEFAULT 'general'
                       CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance')),
   sex                 TEXT CHECK (sex IN ('m','w')),
@@ -93,7 +94,24 @@ CREATE TABLE IF NOT EXISTS training_overrides (
   PRIMARY KEY (user_id, date)
 );
 
--- 7) Gewichts-Verlauf: ein Datensatz pro User und Tag (Upsert) — tägliches Wiegen
+-- 7) Equipment-Auswahl pro User — Übungen werden danach gefiltert (leer = alle verfügbar)
+CREATE TABLE IF NOT EXISTS user_equipment (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  equipment TEXT NOT NULL CHECK (equipment IN ('barbell','dumbbell','machine','cable','bodyweight')),
+  PRIMARY KEY (user_id, equipment)
+);
+
+-- 8) Übungs-Tausch an einem Tag (from -> to) — wirkt auf /api/workouts/today
+CREATE TABLE IF NOT EXISTS workout_swaps (
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date          TEXT NOT NULL,                       -- ISO yyyy-mm-dd
+  from_exercise TEXT NOT NULL REFERENCES exercises(id),
+  to_exercise   TEXT NOT NULL REFERENCES exercises(id),
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, date, from_exercise)
+);
+
+-- 9) Gewichts-Verlauf: ein Datensatz pro User und Tag (Upsert) — tägliches Wiegen
 CREATE TABLE IF NOT EXISTS weight_logs (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

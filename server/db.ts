@@ -67,6 +67,10 @@ export function migrate(database: DatabaseSync): void {
       database.exec(`ALTER TABLE ${table} ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE`);
     }
   }
+  // Mesozyklus-Index am Profil (Default 1 = Zyklus-Ziel greift sofort, N2)
+  if (hasColumn(database, 'user_profile', 'user_id') && !hasColumn(database, 'user_profile', 'meso_cycle_index')) {
+    database.exec(`ALTER TABLE user_profile ADD COLUMN meso_cycle_index INTEGER NOT NULL DEFAULT 1`);
+  }
 
   // Tabellen mit Verbund-PK neu aufbauen.
   // user_id in den _new-Tabellen bewusst NULLABLE: Beim Kopieren der Alt-Daten ist
@@ -78,6 +82,7 @@ export function migrate(database: DatabaseSync): void {
       CREATE TABLE user_profile_new (
         id                  INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id             INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+        meso_cycle_index    INTEGER NOT NULL DEFAULT 1,
         goal                TEXT NOT NULL DEFAULT 'general'
                             CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance')),
         sex                 TEXT CHECK (sex IN ('m','w')),
@@ -92,9 +97,9 @@ export function migrate(database: DatabaseSync): void {
         fat_g               INTEGER NOT NULL,
         updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
       );
-      INSERT INTO user_profile_new (user_id, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
+      INSERT INTO user_profile_new (user_id, meso_cycle_index, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
                                     calorie_target_kcal, protein_g, carbs_g, fat_g, updated_at)
-      SELECT NULL, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
+      SELECT NULL, 1, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
              calorie_target_kcal, protein_g, carbs_g, fat_g, updated_at
       FROM user_profile;
       DROP TABLE user_profile;
@@ -154,7 +159,19 @@ export function assignLegacyData(database: DatabaseSync): void {
     }
   }
   ensureTrainingDays(database, uid);
+  ensureEquipment(database, uid);
 }
+
+/** Alle 5 Equipment-Typen für einen User eintragen — nur wenn noch keine Auswahl existiert. */
+export function ensureEquipment(database: DatabaseSync, userId: number): void {
+  const { n } = database.prepare('SELECT COUNT(*) AS n FROM user_equipment WHERE user_id = ?').get(userId) as { n: number };
+  if (n > 0) return;
+  const stmt = database.prepare('INSERT INTO user_equipment (user_id, equipment) VALUES (?, ?)');
+  for (const eq of ALL_EQUIPMENT) stmt.run(userId, eq);
+}
+
+/** Alle bekannten Equipment-Typen (müssen zum CHECK in schema.sql passen). */
+export const ALL_EQUIPMENT = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight'] as const;
 
 /** Default-Trainingstage (Mo, Mi, Fr) für einen User — nur wenn er noch keine hat. */
 export function ensureTrainingDays(database: DatabaseSync, userId: number): void {

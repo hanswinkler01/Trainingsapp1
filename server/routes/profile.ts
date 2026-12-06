@@ -17,6 +17,7 @@ import { dailyCalorieTarget, macrosFor } from '../../shared/algorithm.js';
 export interface ProfileRow {
   id: number;
   user_id: number;
+  meso_cycle_index: number;
   goal: string;
   sex: string | null;
   age: number | null;
@@ -42,7 +43,8 @@ export function recalcTargets(db: DatabaseSync, p: ProfileRow): void {
     bodyFatPct: p.body_fat_pct,
     pal: p.pal,
   };
-  const kcal = dailyCalorieTarget(engineProfile as never, 1);
+  const mesoCycleIndex = Number(p.meso_cycle_index ?? 1);
+  const kcal = dailyCalorieTarget(engineProfile as never, mesoCycleIndex);
   const macros = macrosFor(kcal, p.weight_kg, p.goal as never);
   db.prepare(
     `UPDATE user_profile SET calorie_target_kcal = ?, protein_g = ?, carbs_g = ?, fat_g = ?, updated_at = datetime('now')
@@ -85,7 +87,11 @@ profileRouter.put('/', (req, res) => {
   };
   // N2/N8: Kalorienziel + Makros über die Engine berechnen
   // (algorithm.js erwartet camelCase: heightCm, weightKg, bodyFatPct)
-  const mesoCycleIndex = Number(b.mesoCycleIndex ?? 0);
+  const db0 = getDb();
+  const existing = db0.prepare('SELECT meso_cycle_index FROM user_profile WHERE user_id = ?').get(req.userId as number) as
+    | { meso_cycle_index: number }
+    | undefined;
+  const mesoCycleIndex = Number(b.mesoCycleIndex ?? existing?.meso_cycle_index ?? 1);
   const engineProfile = {
     goal,
     sex: profile.sex,
@@ -100,10 +106,11 @@ profileRouter.put('/', (req, res) => {
 
   getDb()
     .prepare(
-      `INSERT INTO user_profile (user_id, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
+      `INSERT INTO user_profile (user_id, meso_cycle_index, goal, sex, age, height_cm, weight_kg, body_fat_pct, pal,
                                   calorie_target_kcal, protein_g, carbs_g, fat_g, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
        ON CONFLICT(user_id) DO UPDATE SET
+         meso_cycle_index=excluded.meso_cycle_index,
          goal=excluded.goal, sex=excluded.sex, age=excluded.age, height_cm=excluded.height_cm,
          weight_kg=excluded.weight_kg, body_fat_pct=excluded.body_fat_pct, pal=excluded.pal,
          calorie_target_kcal=excluded.calorie_target_kcal, protein_g=excluded.protein_g,
@@ -111,6 +118,7 @@ profileRouter.put('/', (req, res) => {
     )
     .run(
       req.userId as number,
+      mesoCycleIndex,
       goal,
       profile.sex,
       profile.age,
@@ -125,6 +133,38 @@ profileRouter.put('/', (req, res) => {
     );
   const row = getDb().prepare('SELECT * FROM user_profile WHERE user_id = ?').get(req.userId as number) as unknown as ProfileRow;
   res.json({ profile: row });
+});
+
+// Zyklus-Ziel ändern (Muskelaufbau/Fettabbau/Halten …) — Kalorienziel + Makros werden
+// sofort neu gerechnet (N2: Defizit/Überschuss je Ziel ab meso_cycle_index >= 1)
+const GOALS = ['muscle', 'fat_loss', 'general', 'recomp', 'maintenance'];
+profileRouter.put('/goal', (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const goal = String(b.goal ?? '');
+  if (!GOALS.includes(goal)) {
+    res.status(400).json({ error: `goal muss einer von ${GOALS.join('|')} sein` });
+    return;
+  }
+  const db = getDb();
+  const userId = req.userId as number;
+  const row = db.prepare('SELECT * FROM user_profile WHERE user_id = ?').get(userId) as unknown as ProfileRow | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Profil nicht gefunden — Onboarding zuerst abschließen' });
+    return;
+  }
+  if (b.mesoCycleIndex != null) {
+    const idx = Number(b.mesoCycleIndex);
+    if (!Number.isInteger(idx) || idx < 0) {
+      res.status(400).json({ error: 'mesoCycleIndex muss eine ganze Zahl >= 0 sein' });
+      return;
+    }
+    db.prepare('UPDATE user_profile SET meso_cycle_index = ? WHERE id = ?').run(idx, row.id);
+  }
+  db.prepare("UPDATE user_profile SET goal = ?, updated_at = datetime('now') WHERE id = ?").run(goal, row.id);
+  const updated = db.prepare('SELECT * FROM user_profile WHERE id = ?').get(row.id) as unknown as ProfileRow;
+  recalcTargets(db, updated);
+  const fresh = db.prepare('SELECT * FROM user_profile WHERE user_id = ?').get(userId) as unknown as ProfileRow;
+  res.json({ profile: fresh });
 });
 
 // Profil löschen -> Onboarding startet beim nächsten Laden neu

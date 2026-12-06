@@ -37,6 +37,7 @@ export interface User {
 export interface ProfileRow {
   id: number;
   user_id: number;
+  meso_cycle_index: number;
   goal: string;
   sex: string | null;
   age: number | null;
@@ -63,8 +64,18 @@ export interface ExerciseRow {
   cue: string;
 }
 
-/** Übung + heutige Empfehlung (T6) + letzter Log-Satz. */
+/** Übungs-Tausch an einem Tag (from -> to). */
+export interface SwapRow {
+  date: string;
+  from_exercise: string;
+  to_exercise: string;
+  from_name: string;
+  to_name: string;
+}
+
+/** Übung + heutige Empfehlung (T6) + letzter Log-Satz. swappedFrom = weggetauschte Übung. */
 export interface WorkoutEntry extends ExerciseRow {
+  swappedFrom?: string | null;
   rec: {
     weightKg: number | null;
     baseWeightKg: number | null;
@@ -126,6 +137,11 @@ export interface ScheduleInfo {
   days: ScheduleDay[];
   overrides: ScheduleOverride[];
   today: { date: string; weekday: number; isTrainingDay: boolean; label: string };
+}
+
+export interface EquipmentInfo {
+  all: string[];
+  selected: string[];
 }
 
 export interface WeightEntry {
@@ -202,7 +218,24 @@ export const api = {
   // --- Workouts / Ernährung / Schedule ---
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
-  getTodayWorkout: () => req<{ exercises: WorkoutEntry[] }>('/api/workouts/today'),
+  getTodayWorkout: () => req<{ exercises: WorkoutEntry[]; swaps: SwapRow[] }>('/api/workouts/today'),
+  getSwaps: (date?: string) => req<{ swaps: SwapRow[] }>(`/api/workouts/swaps${date ? `?date=${date}` : ''}`),
+  swapExercise: (from: string, to: string, date?: string) =>
+    req<{ swaps: SwapRow[] }>('/api/workouts/swaps', {
+      method: 'POST',
+      body: JSON.stringify({ from, to, ...(date ? { date } : {}) }),
+    }),
+  unswap: (from: string, date?: string) =>
+    req<{ swaps: SwapRow[] }>(`/api/workouts/swaps/${date ?? todayISO()}/${from}`, { method: 'DELETE' }),
+  getAlternatives: (exerciseId: string) => req<{ alternatives: ExerciseRow[] }>(`/api/exercises/${exerciseId}/alternatives`),
+  getEquipment: () => req<EquipmentInfo>('/api/equipment'),
+  saveEquipment: (equipment: string[]) =>
+    req<EquipmentInfo>('/api/equipment', { method: 'PUT', body: JSON.stringify({ equipment }) }),
+  saveGoal: (goal: string, mesoCycleIndex?: number) =>
+    req<{ profile: ProfileRow }>('/api/profile/goal', {
+      method: 'PUT',
+      body: JSON.stringify({ goal, ...(mesoCycleIndex != null ? { mesoCycleIndex } : {}) }),
+    }),
   logSet: (body: { date: string; exercise_id: string; set_index: number; weight_kg: number; reps: number; rir: number | null }) =>
     req<{ log: WorkoutLogRow }>('/api/workouts/logs', { method: 'POST', body: JSON.stringify(body) }),
   getLogs: (date: string) => req<{ logs: WorkoutLogRow[] }>(`/api/workouts/logs?date=${date}`),

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { getDb, assignLegacyData, ensureTrainingDays } from '../db.ts';
+import { getDb, assignLegacyData, ensureTrainingDays, ensureEquipment } from '../db.ts';
 import { signToken, requireUser, isDeveloperEmail } from '../auth.ts';
 
 /**
@@ -61,9 +61,10 @@ authRouter.post('/register', async (req, res, next) => {
       .prepare('INSERT INTO users (email, password_hash, name) VALUES (?, ?, ?)')
       .run(String(email).toLowerCase(), passwordHash, String(name));
     const user = getDb().prepare('SELECT * FROM users WHERE id = ?').get(Number(info.lastInsertRowid)) as unknown as UserRow;
-    // Legacy-Daten (Single-User-Altbestand) dem ersten User zuordnen + Default-Trainingstage
+    // Legacy-Daten (Single-User-Altbestand) dem ersten User zuordnen + Defaults (Trainingstage, Equipment)
     assignLegacyData(getDb());
     ensureTrainingDays(getDb(), user.id);
+    ensureEquipment(getDb(), user.id);
     res.status(201).json({ token: signToken(user.id), user: publicUser(user) });
   } catch (err) {
     next(err);

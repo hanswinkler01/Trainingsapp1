@@ -1,6 +1,6 @@
 // Service Worker: Cache-first für die App-Shell (statische Assets),
 // NETZWERK-ONLY für /api/* (Login, Daten — niemals cachen!).
-const CACHE = 'traningsapp-v4';
+const CACHE = 'traningsapp-v5';
 const ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {

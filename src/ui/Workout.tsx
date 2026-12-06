@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, todayISO, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
+import { api, todayISO, type ExerciseRow, type SwapRow, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
 import { CFG } from '../../shared/config';
 import { adjustWorkout, parseRepsRange } from '../../shared/algorithm.js';
 import { IconCheck, IconDumbbell } from './icons';
@@ -57,10 +57,23 @@ function Slider({
   );
 }
 
+const EQUIPMENT_LABELS: Record<string, string> = {
+  barbell: 'Langhantel',
+  dumbbell: 'Kurzhanteln',
+  machine: 'Maschine',
+  cable: 'Kabelzug',
+  bodyweight: 'Körpergewicht',
+};
+
 export function Workout() {
   const [exercises, setExercises] = useState<WorkoutEntry[]>([]);
+  const [swaps, setSwaps] = useState<SwapRow[]>([]);
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
+  // Alternativübungen-Picker
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+  const [alts, setAlts] = useState<ExerciseRow[]>([]);
+  const [altsLoading, setAltsLoading] = useState(false);
   const [moveTo, setMoveTo] = useState('');
   const [pullFrom, setPullFrom] = useState('');
   // Check-in-State — jede Änderung triggert sofort die Neuberechnung (Live-Reaktivität)
@@ -73,8 +86,14 @@ export function Workout() {
   // Pausen-Timer
   const [rest, setRest] = useState(0);
 
+  const reloadToday = () =>
+    api.getTodayWorkout().then((r) => {
+      setExercises(r.exercises);
+      setSwaps(r.swaps);
+    });
+
   useEffect(() => {
-    api.getTodayWorkout().then((r) => setExercises(r.exercises)).catch(console.error);
+    reloadToday().catch(console.error);
     api.getLogs(todayISO()).then((r) => {
       setLogs(r.logs);
       const d: Record<string, boolean> = {};
@@ -132,6 +151,47 @@ export function Workout() {
   const doMove = async (from: string, to: string) => {
     const s = await api.moveTraining(from, to);
     setSchedule(s);
+  };
+
+  // Alternativübungen laden (gleiche Muskelgruppe, eigenes Equipment) und Picker öffnen
+  const openSwap = async (exId: string) => {
+    if (swapFor === exId) {
+      setSwapFor(null);
+      return;
+    }
+    setSwapFor(exId);
+    setAlts([]);
+    setAltsLoading(true);
+    try {
+      const r = await api.getAlternatives(exId);
+      setAlts(r.alternatives);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAltsLoading(false);
+    }
+  };
+
+  // Übung tauschen (wirkt auf heute, serverseitig gespeichert) und Liste neu laden
+  const doSwap = async (from: string, to: string) => {
+    try {
+      const r = await api.swapExercise(from, to);
+      setSwaps(r.swaps);
+      await reloadToday();
+      setSwapFor(null);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const doUnswap = async (from: string) => {
+    try {
+      const r = await api.unswap(from);
+      setSwaps(r.swaps);
+      await reloadToday();
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const inputFor = (ex: WorkoutEntry, setIndex: number): SetInput => {
@@ -258,14 +318,53 @@ export function Workout() {
               <p className="mt-0.5 text-xs text-base-content/50">{ex.cue}</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {ex.swappedFrom && (
+                <span className="badge badge-soft badge-primary" title={`Statt ${swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? ex.swappedFrom}`}>
+                  ⇄ statt {swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? '…'}
+                </span>
+              )}
               <span className="badge badge-soft font-mono">
                 {ex.sets}×{ex.target_reps}
               </span>
-              <button className="btn btn-ghost btn-xs" aria-label="Übung tauschen" title="Übung tauschen">
-                ⇄
-              </button>
+              {ex.swappedFrom ? (
+                <button
+                  className="btn btn-ghost btn-xs text-error"
+                  aria-label="Tausch aufheben"
+                  title="Tausch aufheben"
+                  onClick={() => void doUnswap(ex.swappedFrom as string)}
+                >
+                  ✕
+                </button>
+              ) : (
+                <button
+                  className={`btn btn-ghost btn-xs ${swapFor === ex.id ? 'text-primary' : ''}`}
+                  aria-label="Übung tauschen"
+                  title="Alternativübung wählen"
+                  onClick={() => void openSwap(ex.id)}
+                >
+                  ⇄
+                </button>
+              )}
             </div>
           </div>
+          {swapFor === ex.id && (
+            <div className="mt-3 rounded-lg border border-base-300 bg-base-200 p-3">
+              <p className="mb-2 text-xs text-base-content/60">Alternativübung wählen (gleiche Muskelgruppe, dein Equipment):</p>
+              {altsLoading && <p className="text-xs text-base-content/50">lade…</p>}
+              {!altsLoading && alts.length === 0 && <p className="text-xs text-base-content/50">Keine Alternativen verfügbar.</p>}
+              <ul className="space-y-1">
+                {alts.map((a) => (
+                  <li key={a.id}>
+                    <button className="btn btn-outline btn-sm w-full justify-start gap-2 font-normal" onClick={() => void doSwap(ex.id, a.id)}>
+                      <span>{a.name}</span>
+                      <span className="badge badge-soft badge-xs font-mono">{EQUIPMENT_LABELS[a.equipment] ?? a.equipment}</span>
+                      {a.category === 'compound' && <span className="badge badge-soft badge-xs">Grundübung</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {ex.note && <p className="mt-1 text-xs text-warning">{ex.note}</p>}
 
           {!ex.dropped && (
