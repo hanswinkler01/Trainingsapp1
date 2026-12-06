@@ -111,7 +111,16 @@ CREATE TABLE IF NOT EXISTS workout_swaps (
   PRIMARY KEY (user_id, date, from_exercise)
 );
 
--- 9) Gewichts-Verlauf: ein Datensatz pro User und Tag (Upsert) — tägliches Wiegen
+-- 9) Aus einem Trainingstag entfernte Übungen (pro User + Datum, NICHT aus der DB) — "keine Lust drauf"
+CREATE TABLE IF NOT EXISTS workout_drops (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL,                         -- ISO yyyy-mm-dd
+  exercise_id TEXT NOT NULL REFERENCES exercises(id),
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, date, exercise_id)
+);
+
+-- 10) Gewichts-Verlauf: ein Datensatz pro User und Tag (Upsert) — tägliches Wiegen
 CREATE TABLE IF NOT EXISTS weight_logs (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, todayISO, type ExerciseRow, type SwapRow, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
+import { api, todayISO, type DropRow, type ExerciseRow, type SwapRow, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
 import { CFG } from '../../shared/config';
 import { adjustWorkout, parseRepsRange } from '../../shared/algorithm.js';
 import { IconCheck, IconDumbbell } from './icons';
@@ -69,6 +69,7 @@ const EQUIPMENT_LABELS: Record<string, string> = {
 export function Workout() {
   const [exercises, setExercises] = useState<WorkoutEntry[]>([]);
   const [swaps, setSwaps] = useState<SwapRow[]>([]);
+  const [drops, setDrops] = useState<DropRow[]>([]);
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
   // Alternativübungen-Picker
@@ -91,6 +92,7 @@ export function Workout() {
     api.getTodayWorkout().then((r) => {
       setExercises(r.exercises);
       setSwaps(r.swaps);
+      setDrops(r.drops);
     });
 
   useEffect(() => {
@@ -195,6 +197,26 @@ export function Workout() {
     }
   };
 
+  // Übung aus heutigem Training entfernen (nicht aus der DB) / wieder reinnehmen
+  const doDrop = async (exId: string) => {
+    try {
+      await api.addDrop(exId);
+      await reloadToday();
+      setSwapFor(null);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const doUndrop = async (exId: string) => {
+    try {
+      await api.removeDrop(exId);
+      await reloadToday();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const inputFor = (ex: WorkoutEntry, setIndex: number): SetInput => {
     const key = `${ex.id}#${setIndex}`;
     const existing = inputs[key];
@@ -289,7 +311,12 @@ export function Workout() {
       )}
 
       {/* Vorschau der kommenden Trainings — Übungen schon im Voraus planen/tauschen */}
-      {isTrainingToday || upcoming.length > 0 ? <UpcomingPlan upcoming={upcoming.slice(0, 7)} /> : null}
+      {isTrainingToday || upcoming.length > 0 ? (
+        <UpcomingPlan
+          upcoming={upcoming.slice(0, 7)}
+          onMoved={() => api.getSchedule().then(setSchedule).catch(console.error)}
+        />
+      ) : null}
 
       {/* Pre-Workout-Check-in — Slider aktualisieren die Vorschau sofort live */}
       <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
@@ -349,6 +376,14 @@ export function Workout() {
                   ⇄
                 </button>
               )}
+              <button
+                className="btn btn-ghost btn-xs text-error"
+                aria-label={`${ex.name} aus heutigem Training entfernen`}
+                title="Aus heutigem Training entfernen (bleibt in der Datenbank)"
+                onClick={() => void doDrop(ex.id)}
+              >
+                ✕
+              </button>
             </div>
           </div>
           {swapFor === ex.id && (
@@ -430,6 +465,23 @@ export function Workout() {
           )}
         </section>
       ))}
+
+      {/* Aus heutigem Training entfernte Übungen — ↺ holt sie zurück */}
+      {isTrainingToday && drops.length > 0 && (
+        <section className="card border border-dashed border-base-300 bg-base-100 p-3">
+          <p className="text-xs text-base-content/50">Entfernt ({drops.length}):</p>
+          <ul className="mt-1 space-y-1">
+            {drops.map((d) => (
+              <li key={d.exercise_id} className="flex items-center justify-between text-sm opacity-70">
+                <span className="line-through">{d.name}</span>
+                <button className="btn btn-ghost btn-xs" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
+                  ↺
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Pausen-Timer — startet automatisch nach jedem abgehakten Satz */}
       {rest > 0 && (

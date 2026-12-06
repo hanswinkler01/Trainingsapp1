@@ -64,6 +64,13 @@ export interface ExerciseRow {
   cue: string;
 }
 
+/** Aus einem Trainingstag entfernte Übung (nicht aus der DB). */
+export interface DropRow {
+  date: string;
+  exercise_id: string;
+  name: string;
+}
+
 /** Übungs-Tausch an einem Tag (from -> to). */
 export interface SwapRow {
   date: string;
@@ -218,8 +225,8 @@ export const api = {
   // --- Workouts / Ernährung / Schedule ---
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
-  getTodayWorkout: () => req<{ exercises: WorkoutEntry[]; swaps: SwapRow[]; date: string }>('/api/workouts/today'),
-  getDayPlan: (date: string) => req<{ date: string; exercises: WorkoutEntry[]; swaps: SwapRow[] }>(`/api/workouts/day/${date}`),
+  getTodayWorkout: () => req<{ exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[]; date: string }>('/api/workouts/today'),
+  getDayPlan: (date: string) => req<{ date: string; exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[] }>(`/api/workouts/day/${date}`),
   getSwaps: (date?: string) => req<{ swaps: SwapRow[] }>(`/api/workouts/swaps${date ? `?date=${date}` : ''}`),
   swapExercise: (from: string, to: string, date?: string) =>
     req<{ swaps: SwapRow[] }>('/api/workouts/swaps', {
@@ -228,6 +235,13 @@ export const api = {
     }),
   unswap: (from: string, date?: string) =>
     req<{ swaps: SwapRow[] }>(`/api/workouts/swaps/${date ?? todayISO()}/${from}`, { method: 'DELETE' }),
+  addDrop: (exercise: string, date?: string) =>
+    req<{ drops: DropRow[] }>('/api/workouts/drops', {
+      method: 'POST',
+      body: JSON.stringify({ exercise, ...(date ? { date } : {}) }),
+    }),
+  removeDrop: (exercise: string, date?: string) =>
+    req<{ drops: DropRow[] }>(`/api/workouts/drops/${date ?? todayISO()}/${exercise}`, { method: 'DELETE' }),
   getAlternatives: (exerciseId: string) => req<{ alternatives: ExerciseRow[] }>(`/api/exercises/${exerciseId}/alternatives`),
   getEquipment: () => req<EquipmentInfo>('/api/equipment'),
   saveEquipment: (equipment: string[]) =>

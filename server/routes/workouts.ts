@@ -17,6 +17,8 @@ import { todayISO } from './weight.ts';
  * GET    /api/workouts/swaps?date=            — Übungs-Tauschs eines Tages
  * POST   /api/workouts/swaps                  — { date, from, to } — Übung an einem Tag tauschen
  * DELETE /api/workouts/swaps/:date/:from      — Tausch aufheben
+ * POST   /api/workouts/drops                  — { date?, exercise } — Übung aus dem Tag entfernen
+ * DELETE /api/workouts/drops/:date/:exercise  — Entfernung aufheben (wieder rein)
  */
 
 export const workoutsRouter = Router();
@@ -29,6 +31,22 @@ interface SwapRow {
   to_exercise: string;
   from_name: string;
   to_name: string;
+}
+
+interface DropRow {
+  date: string;
+  exercise_id: string;
+  name: string;
+}
+
+function dropsFor(db: ReturnType<typeof getDb>, userId: number, date: string): DropRow[] {
+  return db
+    .prepare(
+      `SELECT d.date, d.exercise_id, e.name FROM workout_drops d
+       JOIN exercises e ON e.id = d.exercise_id
+       WHERE d.user_id = ? AND d.date = ? ORDER BY d.created_at`,
+    )
+    .all(userId, date) as unknown as DropRow[];
 }
 
 function swapsFor(db: ReturnType<typeof getDb>, userId: number, date: string): SwapRow[] {
@@ -59,7 +77,10 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
   // (to ist meist ohnehin in der Liste, da der Plan die gefilterte Bibliothek liefert;
   //  ist to nicht in der Liste — z. B. wegen Equipment-Filter — wird es angehängt)
   const swaps = swapsFor(db, userId, date);
-  const removed = new Set(swaps.map((s) => s.from_exercise));
+  const drops = dropsFor(db, userId, date);
+  const droppedIds = new Set(drops.map((d) => d.exercise_id));
+  // weggetauscht (Swap) ODER entfernt (Drop) — Drops gewinnen auch über Swap-Ziele
+  const removed = new Set([...swaps.map((s) => s.from_exercise), ...droppedIds]);
   const presentIds = new Set(exercises.map((e) => String(e.id)));
 
   const buildEntry = (ex: Record<string, unknown>, swappedFrom: string | null) => {
@@ -81,12 +102,12 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
     result.push(buildEntry(ex, swapToMe ? swapToMe.from_exercise : null));
   }
   for (const s of swaps) {
-    if (!presentIds.has(s.to_exercise)) {
+    if (!presentIds.has(s.to_exercise) && !droppedIds.has(s.to_exercise)) {
       const alt = db.prepare('SELECT * FROM exercises WHERE id = ?').get(s.to_exercise) as Record<string, unknown> | undefined;
       if (alt) result.push(buildEntry(alt, s.from_exercise));
     }
   }
-  return { date, exercises: result, swaps };
+  return { date, exercises: result, swaps, drops };
 }
 
 workoutsRouter.get('/today', (req, res) => {
@@ -191,6 +212,42 @@ workoutsRouter.post('/swaps', (req, res) => {
      VALUES (?, ?, ?, ?, datetime('now'))`,
   ).run(req.userId as number, date, from, to);
   res.status(201).json({ swaps: swapsFor(db, req.userId as number, date) });
+});
+
+// --- Übung komplett aus einem Trainingstag entfernen (nicht aus der DB) ---
+
+workoutsRouter.post('/drops', (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const date = typeof b.date === 'string' && DATE_RE.test(b.date) ? b.date : todayISO();
+  const exercise = String(b.exercise ?? '');
+  if (!exercise) {
+    res.status(400).json({ error: 'exercise fehlt' });
+    return;
+  }
+  const db = getDb();
+  if (!db.prepare('SELECT id FROM exercises WHERE id = ?').get(exercise)) {
+    res.status(400).json({ error: 'Unbekannte exercise_id' });
+    return;
+  }
+  db.prepare(
+    `INSERT OR IGNORE INTO workout_drops (user_id, date, exercise_id, created_at) VALUES (?, ?, ?, datetime('now'))`,
+  ).run(req.userId as number, date, exercise);
+  res.status(201).json({ drops: dropsFor(db, req.userId as number, date) });
+});
+
+workoutsRouter.delete('/drops/:date/:exercise', (req, res) => {
+  const { date, exercise } = req.params;
+  if (!DATE_RE.test(date ?? '')) {
+    res.status(400).json({ error: 'ungültiges Datum' });
+    return;
+  }
+  const db = getDb();
+  db.prepare('DELETE FROM workout_drops WHERE user_id = ? AND date = ? AND exercise_id = ?').run(
+    req.userId as number,
+    date,
+    exercise,
+  );
+  res.json({ drops: dropsFor(db, req.userId as number, date as string) });
 });
 
 workoutsRouter.delete('/swaps/:date/:from', (req, res) => {
