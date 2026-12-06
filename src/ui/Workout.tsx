@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, todayISO, type DropRow, type ExerciseRow, type SwapRow, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
 import { CFG } from '../../shared/config';
-import { adjustWorkout, parseRepsRange } from '../../shared/algorithm.js';
+import { adjustWorkout, parseRepsRange, progressionStepKg, recommendNextSet } from '../../shared/algorithm.js';
 import { IconCheck, IconDumbbell } from './icons';
 import { UpcomingPlan } from './UpcomingPlan';
 
@@ -76,6 +76,11 @@ export function Workout() {
   const [swapFor, setSwapFor] = useState<string | null>(null);
   const [alts, setAlts] = useState<ExerciseRow[]>([]);
   const [altsLoading, setAltsLoading] = useState(false);
+  // T3–T5: Live-Vorschlag für den nächsten Satz nach jedem geloggten Satz (pro Übung)
+  const [nextHint, setNextHint] = useState<Record<string, { weight: number; reps: number; note: string }>>({});
+  // Geführter Modus: eine Übung nach der anderen ("Training starten")
+  const [guided, setGuided] = useState(false);
+  const [guidedSkip, setGuidedSkip] = useState<Set<string>>(new Set());
   const [moveTo, setMoveTo] = useState('');
   const [pullFrom, setPullFrom] = useState('');
   // Check-in-State — jede Änderung triggert sofort die Neuberechnung (Live-Reaktivität)
@@ -217,11 +222,24 @@ export function Workout() {
     }
   };
 
-  const inputFor = (ex: WorkoutEntry, setIndex: number): SetInput => {
+  const firstUndoneSet = (ex: WorkoutEntry & { sets: number }): number | null => {
+    for (let i = 1; i <= ex.sets; i++) if (!done[`${ex.id}#${i}`]) return i;
+    return null;
+  };
+
+  const allSetsDone = (ex: WorkoutEntry & { sets: number }): boolean => firstUndoneSet(ex) === null;
+
+  const inputFor = (ex: WorkoutEntry & { sets?: number }, setIndex: number): SetInput => {
     const key = `${ex.id}#${setIndex}`;
     const existing = inputs[key];
     if (existing) return existing;
     const hi = parseRepsRange(ex.target_reps)[1] as number;
+    // T3–T5: nächster Satz bekommt den Live-Vorschlag (Gewicht/Wdh nach RIR des letzten Satzes)
+    const hint = nextHint[ex.id];
+    const sets = ex.sets ?? ex.default_sets;
+    if (hint && firstUndoneSet({ ...ex, sets } as WorkoutEntry & { sets: number }) === setIndex) {
+      return { weight: hint.weight, reps: hint.reps, rir: ex.target_rir };
+    }
     return {
       weight: ex.rec?.weightKg ?? ex.last?.weight_kg ?? 0,
       reps: hi,
@@ -254,6 +272,16 @@ export function Workout() {
       });
       setLogs((prev) => [...prev, log]);
       setRest(CFG.DAY_FORM.defaultRestS); // Pausen-Timer automatisch starten
+      // T3–T5: nächsten Satz sofort neu vorschlagen — Gewicht/Wdh an RIR-Leistung anpassen
+      const step = progressionStepKg(ex.equipment, ex.muscle_group);
+      const hi = parseRepsRange(ex.target_reps)[1] as number;
+      const planned = { weightKg: ex.rec?.weightKg ?? input.weight, repsPlanned: hi, rirPlanned: ex.target_rir };
+      const r = recommendNextSet(planned, { weightKg: input.weight, repsActual: input.reps, rirActual: input.rir }, step);
+      let note = `Nächster Satz: ${r.weightKg} kg × ${r.repsPlanned} @ RIR ${r.rirPlanned}`;
+      if (r.deltaKg > 0) note += ` (+${r.deltaKg} kg — Ziel übertroffen)`;
+      else if (r.deltaKg < 0) note += ` (−${-r.deltaKg} kg — heute hart)`;
+      else if (r.repsPlanned !== hi) note += ` (Wdh ${r.repsPlanned > hi ? '+' : ''}${r.repsPlanned - hi})`;
+      setNextHint((prev) => ({ ...prev, [ex.id]: { weight: r.weightKg, reps: r.repsPlanned, note } }));
     } catch (err) {
       console.error(err);
       setDone((prev) => ({ ...prev, [key]: false }));
@@ -261,6 +289,13 @@ export function Workout() {
   };
 
   const restLabel = `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
+
+  // Geführter Modus: aktive (nicht gestrichene) Übungen, davon die erste offene
+  const activeExercises = adjusted.exercises.filter((e) => !e.dropped);
+  const guidedCandidates = activeExercises.filter((e) => !allSetsDone(e) && !guidedSkip.has(e.id));
+  const currentGuided = guidedCandidates[0];
+  const guidedDoneCount = activeExercises.filter((e) => allSetsDone(e)).length;
+  const listToRender = guided ? (currentGuided ? [currentGuided] : []) : adjusted.exercises;
 
   return (
     <div className="space-y-4">
@@ -330,8 +365,44 @@ export function Workout() {
         </p>
       </section>
 
-      {/* Übungsliste mit Live-Vorschau (nur an Trainingstagen) */}
-      {isTrainingToday && adjusted.exercises.map((ex) => (
+      {/* Geführter Modus: Training starten — eine Übung nach der anderen */}
+      {isTrainingToday && activeExercises.length > 0 && (
+        <section className="card border border-primary/40 bg-base-100 p-4 shadow-card">
+          {!guided ? (
+            <button className="btn btn-3d btn-primary w-full" onClick={() => { setGuided(true); setGuidedSkip(new Set()); }}>
+              ▶ Training starten (geführt)
+            </button>
+          ) : currentGuided ? (
+            <div>
+              <p className="text-sm">
+                Übung <strong>{guidedDoneCount + 1}</strong> von {activeExercises.length} — <strong>{currentGuided.name}</strong>
+              </p>
+              <progress className="progress progress-primary mt-2 w-full" value={guidedDoneCount} max={activeExercises.length} aria-label="Fortschritt" />
+              <div className="mt-2 flex gap-2">
+                <button
+                  className="btn btn-outline btn-sm flex-1"
+                  onClick={() => setGuidedSkip((prev) => new Set(prev).add(currentGuided.id))}
+                >
+                  Überspringen →
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setGuided(false)}>
+                  Alle anzeigen
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <p className="font-semibold">Training abgeschlossen — alle Sätze geloggt.</p>
+              <button className="btn btn-outline btn-sm mt-2" onClick={() => setGuided(false)}>
+                Zur Übersicht
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Übungsliste mit Live-Vorschau (nur an Trainingstagen; im geführten Modus nur die aktuelle Übung) */}
+      {isTrainingToday && listToRender.map((ex) => (
         <section
           key={ex.id}
           className={`card border p-4 ${ex.dropped ? 'border-base-300 bg-base-100 opacity-50' : 'border-base-300 bg-base-100 shadow-card'}`}
@@ -347,6 +418,9 @@ export function Workout() {
                 {ex.rec?.deltaKg ? ` (${ex.rec.deltaKg > 0 ? '+' : ''}${ex.rec.deltaKg} kg)` : ''}
               </p>
               <p className="mt-0.5 text-xs text-base-content/50">{ex.cue}</p>
+              {nextHint[ex.id] && !allSetsDone(ex) && (
+                <p className="mt-0.5 text-xs font-medium text-primary">{nextHint[ex.id]?.note}</p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {ex.swappedFrom && (

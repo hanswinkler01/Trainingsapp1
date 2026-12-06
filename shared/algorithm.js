@@ -41,9 +41,11 @@ export function epley1RM(weightKg, reps) {
 /**
  * Gewichts-Schrittweite in kg je Equipment (CFG.WEIGHT_STEP_KG);
  * Beinübungen steigern doppelt so schnell (CFG.LEGS_STEP_MULTIPLIER).
+ * Alias: DB-Equipment heißt 'dumbbell', CFG heißt es 'dumbbells'.
  */
 export function progressionStepKg(equipment, muscleGroup) {
-  const base = CFG.WEIGHT_STEP_KG[equipment] ?? 0;
+  const key = equipment === 'dumbbell' ? 'dumbbells' : equipment;
+  const base = CFG.WEIGHT_STEP_KG[key] ?? 0;
   return muscleGroup === 'legs' ? base * CFG.LEGS_STEP_MULTIPLIER : base;
 }
 
@@ -121,7 +123,8 @@ export function recommendForToday(exercise, lastSets) {
  *  @param {any} db @param {string} exerciseId @param {number|null} [userId] */
 export function lastSetsForExercise(db, exerciseId, userId = null) {
   const userFilter = userId != null ? 'AND user_id = ?' : '';
-  const params = userId != null ? [userId, exerciseId, exerciseId] : [exerciseId, exerciseId];
+  // Platzhalter-Reihenfolge: erst Subquery (exercise_id, user_id), dann outer WHERE (exercise_id, user_id)
+  const params = userId != null ? [exerciseId, userId, exerciseId, userId] : [exerciseId, exerciseId];
   return db
     .prepare(
       `SELECT w.set_index, w.weight_kg, w.reps, w.rir, w.date
