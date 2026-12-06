@@ -7,9 +7,10 @@ import { todayISO } from './weight.ts';
 /**
  * server/routes/workouts.ts — Workout-API (alle Daten pro User, req.userId)
  *
- * GET    /api/workouts/today                  — Übungen des Tages (compound zuerst), gefiltert auf das
- *                                               Equipment des Users, mit heutiger Gewichts-Empfehlung (T6)
- *                                               und angewendeten Übungs-Tauschs (swaps)
+ * GET    /api/workouts/today                  — Plan für heute (s. /day/:date)
+ * GET    /api/workouts/day/:date              — Plan für ein Datum: Übungen (compound zuerst), gefiltert auf das
+ *                                               Equipment des Users, mit Gewichts-Empfehlung (T6)
+ *                                               und angewendeten Übungs-Tauschs (swaps) — Vorschau kommender Trainings
  * GET    /api/workouts/recommendation/:exId   — Empfehlung für eine einzelne Übung
  * POST   /api/workouts/logs                   — einen absolvierten Satz speichern (T2)
  * GET    /api/workouts/logs?date=yyyy-mm-dd   — Sätze eines Tages (mit Übungsname)
@@ -42,9 +43,8 @@ function swapsFor(db: ReturnType<typeof getDb>, userId: number, date: string): S
     .all(userId, date) as unknown as SwapRow[];
 }
 
-workoutsRouter.get('/today', (req, res) => {
-  const db = getDb();
-  const userId = req.userId as number;
+/** Tagesplan: Übungen (Equipment-gefiltert) + angewendete Swaps für ein Datum. */
+function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
   // nur Übungen mit dem Equipment des Users (leere Auswahl = alle)
   const { sql, params } = equipmentFilter(db, userId);
   const exercises = db
@@ -55,11 +55,10 @@ workoutsRouter.get('/today', (req, res) => {
     )
     .all(...params) as Record<string, unknown>[];
 
-  // Übungs-Tauschs für heute anwenden: from wird ausgeblendet, to bekommt swappedFrom=from
-  // (to ist meist ohnehin in der Liste, da /today die gefilterte Bibliothek liefert;
+  // Übungs-Tauschs für das Datum anwenden: from wird ausgeblendet, to bekommt swappedFrom=from
+  // (to ist meist ohnehin in der Liste, da der Plan die gefilterte Bibliothek liefert;
   //  ist to nicht in der Liste — z. B. wegen Equipment-Filter — wird es angehängt)
-  const t = todayISO();
-  const swaps = swapsFor(db, userId, t);
+  const swaps = swapsFor(db, userId, date);
   const removed = new Set(swaps.map((s) => s.from_exercise));
   const presentIds = new Set(exercises.map((e) => String(e.id)));
 
@@ -87,7 +86,21 @@ workoutsRouter.get('/today', (req, res) => {
       if (alt) result.push(buildEntry(alt, s.from_exercise));
     }
   }
-  res.json({ exercises: result, swaps });
+  return { date, exercises: result, swaps };
+}
+
+workoutsRouter.get('/today', (req, res) => {
+  res.json(dayPlan(getDb(), req.userId as number, todayISO()));
+});
+
+// Plan für ein konkretes Datum (Vorschau kommender Trainings inkl. gespeicherter Swaps)
+workoutsRouter.get('/day/:date', (req, res) => {
+  const date = req.params.date ?? '';
+  if (!DATE_RE.test(date)) {
+    res.status(400).json({ error: 'ungültiges Datum (yyyy-mm-dd)' });
+    return;
+  }
+  res.json(dayPlan(getDb(), req.userId as number, date));
 });
 
 workoutsRouter.get('/recommendation/:exerciseId', (req, res) => {

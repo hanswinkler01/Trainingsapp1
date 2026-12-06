@@ -3,6 +3,7 @@ import { api, todayISO, type ExerciseRow, type SwapRow, type WorkoutEntry, type 
 import { CFG } from '../../shared/config';
 import { adjustWorkout, parseRepsRange } from '../../shared/algorithm.js';
 import { IconCheck, IconDumbbell } from './icons';
+import { UpcomingPlan } from './UpcomingPlan';
 
 /**
  * Workout — Pre-Workout-Check-in + aktiver Satz-Tracker.
@@ -286,6 +287,9 @@ export function Workout() {
           </div>
         </section>
       )}
+
+      {/* Vorschau der kommenden Trainings — Übungen schon im Voraus planen/tauschen */}
+      {isTrainingToday || upcoming.length > 0 ? <UpcomingPlan upcoming={upcoming.slice(0, 7)} /> : null}
 
       {/* Pre-Workout-Check-in — Slider aktualisieren die Vorschau sofort live */}
       <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">

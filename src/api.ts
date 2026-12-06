@@ -218,7 +218,8 @@ export const api = {
   // --- Workouts / Ernährung / Schedule ---
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
-  getTodayWorkout: () => req<{ exercises: WorkoutEntry[]; swaps: SwapRow[] }>('/api/workouts/today'),
+  getTodayWorkout: () => req<{ exercises: WorkoutEntry[]; swaps: SwapRow[]; date: string }>('/api/workouts/today'),
+  getDayPlan: (date: string) => req<{ date: string; exercises: WorkoutEntry[]; swaps: SwapRow[] }>(`/api/workouts/day/${date}`),
   getSwaps: (date?: string) => req<{ swaps: SwapRow[] }>(`/api/workouts/swaps${date ? `?date=${date}` : ''}`),
   swapExercise: (from: string, to: string, date?: string) =>
     req<{ swaps: SwapRow[] }>('/api/workouts/swaps', {
