@@ -68,9 +68,13 @@ export function migrate(database: DatabaseSync): void {
     }
   }
 
-  // Tabellen mit Verbund-PK neu aufbauen
+  // Tabellen mit Verbund-PK neu aufbauen.
+  // user_id in den _new-Tabellen bewusst NULLABLE: Beim Kopieren der Alt-Daten ist
+  // user_id noch NULL (NOT NULL würde die Migration abbrechen — Constraint-Fehler);
+  // assignLegacyData() füllt die user_id später, sobald der erste User existiert.
   if (!hasColumn(database, 'user_profile', 'user_id')) {
     database.exec(`
+      DROP TABLE IF EXISTS user_profile_new;
       CREATE TABLE user_profile_new (
         id                  INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id             INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
@@ -100,8 +104,9 @@ export function migrate(database: DatabaseSync): void {
 
   if (!hasColumn(database, 'training_days', 'user_id')) {
     database.exec(`
+      DROP TABLE IF EXISTS training_days_new;
       CREATE TABLE training_days_new (
-        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
         weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
         label   TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (user_id, weekday)
@@ -114,8 +119,9 @@ export function migrate(database: DatabaseSync): void {
 
   if (!hasColumn(database, 'training_overrides', 'user_id')) {
     database.exec(`
+      DROP TABLE IF EXISTS training_overrides_new;
       CREATE TABLE training_overrides_new (
-        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
         date    TEXT NOT NULL,
         weekday INTEGER NOT NULL,
         PRIMARY KEY (user_id, date)
