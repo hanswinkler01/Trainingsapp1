@@ -3,3 +3,9 @@ dist
 .git
 .github
 *.log
+.env
+.env.local
+fitness.db
+fitness.db-*
+tests
+docs

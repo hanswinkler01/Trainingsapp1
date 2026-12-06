@@ -1,6 +1,26 @@
-# Lokaler Preview-Container: docker compose up -> http://localhost:8080
+# Docker-Compose für Hetzner + Caddy Reverse Proxy.
+# - Service-Name: fitness-app (Caddy zeigt auf http://fitness-app:3000)
+# - KEIN externer Host-Port: Caddy hängt im selben Docker-Netzwerk davor.
+# - Persistentes Volume: fitness.db überlebt Neustarts/Updates.
+# - APP_PASSWORD wird aus der .env im selben Ordner gelesen (siehe .env.example).
 services:
-  app:
+  fitness-app:
     build: .
-    ports:
-      - "8080:80"
+    container_name: fitness-app
+    restart: unless-stopped
+    environment:
+      - APP_PASSWORD=${APP_PASSWORD:?APP_PASSWORD fehlt in der .env}
+      - PORT=3000
+      - FITNESS_DB=/data/fitness.db
+      - NODE_ENV=production
+    volumes:
+      - fitness-data:/data
+    networks:
+      - deploy_default
+
+volumes:
+  fitness-data:
+
+networks:
+  deploy_default:
+    external: true

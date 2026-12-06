@@ -3,9 +3,9 @@ const { h2Light, h2Dark, h2Contrast } = require('./design-v2/tokens.js');
 
 // MCI-Design (gemessen an mcisolutions.de): Montserrat, dunkler Grund, lila Akzent
 const mci = {
-  primary: '#8B5CF6',
-  'primary-focus': '#A78BFA',
-  'primary-content': '#FFFFFF',
+  primary: '#FF6B00',
+  'primary-focus': '#FF8A3D',
+  'primary-content': '#1A0E00',
   secondary: '#26262E',
   'secondary-focus': '#32323C',
   'secondary-content': '#F0F0F0',

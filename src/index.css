@@ -12,7 +12,7 @@
     @apply font-display;
   }
   :focus-visible {
-    outline: 3px solid var(--p);
+    outline: 3px solid oklch(var(--p));
     outline-offset: 2px;
   }
 }
@@ -54,4 +54,21 @@
     border-radius: 999px;
     padding: 6px 14px 6px 8px;
   }
+}
+
+/* DaisyUI schreibt Theme-Farben als oklch-Kanäle ("--p: 70% .2 45"), design-v2/components.css
+   verwendet var(--p) aber als volle Farbe — dadurch waren Clay-Buttons (btn-3d) und deren
+   Fokus-Ring unwirksam (transparent). Gleiche Werte wie in components.css, als oklch() aufgeloest. */
+.btn-3d {
+  --edge: color-mix(in srgb, oklch(var(--p)) 68%, black);
+  background: oklch(var(--p));
+  color: oklch(var(--pc));
+}
+.btn-3d:focus-visible {
+  outline: 3px solid oklch(var(--p));
+}
+.btn-3d--accent {
+  --edge: color-mix(in srgb, oklch(var(--a)) 68%, black);
+  background: oklch(var(--a));
+  color: oklch(var(--ac));
 }

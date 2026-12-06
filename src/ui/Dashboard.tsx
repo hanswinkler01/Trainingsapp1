@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  api,
+  todayISO,
+  type NutritionSummary,
+  type ProfileRow,
+  type WorkoutEntry,
+  type WorkoutLogRow,
+  type ScheduleInfo,
+} from '../api';
+import { ProgressBar } from './ProgressBar';
+import { IconFlame, IconUser, IconDumbbell } from './icons';
+
+/**
+ * Dashboard im MCI-Look („Daily Challenges"): Avatar + Titel + Streak, Wochenkalender
+ * (Trainingstage markiert, heute geringt), Task-Liste mit farbigen Balken
+ * (Training/Kalorien/Protein), aufklappbare Workout-Karte, Mini-Charts, Makros.
+ */
+
+const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+function iso(d: Date): string {
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Kleine SVG-Linie für die Mini-Charts. */
+function Sparkline({ data }: { data: number[] }) {
+  if (data.length < 2) return <div className="h-9 w-full" />;
+  const max = Math.max(...data, 1);
+  const min = Math.min(...data, 0);
+  const pts = data
+    .map((v, i) => `${((i / (data.length - 1)) * 100).toFixed(1)},${(32 - ((v - min) / (max - min || 1)) * 26).toFixed(1)}`)
+    .join(' ');
+  return (
+    <svg viewBox="0 0 100 34" className="h-9 w-full" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={pts} fill="none" stroke="var(--p)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavigate: (t: 'workout') => void }) {
+  const [summary, setSummary] = useState<NutritionSummary | null>(null);
+  const [workout, setWorkout] = useState<WorkoutEntry[]>([]);
+  const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
+  const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
+
+  useEffect(() => {
+    api.getNutritionSummary(todayISO()).then(setSummary).catch(console.error);
+    api.getTodayWorkout().then((r) => setWorkout(r.exercises)).catch(console.error);
+    api.getAllLogs().then((r) => setLogs(r.logs)).catch(console.error);
+    api.getSchedule().then(setSchedule).catch(console.error);
+  }, []);
+
+  // Streak: aufeinanderfolgende Trainingstage bis heute (gestern zählt, wenn heute noch nicht trainiert)
+  const streak = useMemo(() => {
+    const days = new Set(logs.map((l) => l.date));
+    const d = new Date();
+    if (!days.has(todayISO())) d.setDate(d.getDate() - 1);
+    let s = 0;
+    while (days.has(iso(d))) {
+      s += 1;
+      d.setDate(d.getDate() - 1);
+    }
+    return s;
+  }, [logs]);
+
+  // Wochenstreifen Mo–So: Trainingstage markiert, heute geringt
+  const week = useMemo(() => {
+    const today = new Date();
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    const trainingWds = new Set(schedule?.days.map((d) => d.weekday) ?? [0, 2, 4]);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      const dayIso = iso(d);
+      const wd = (d.getDay() + 6) % 7;
+      const ov = schedule?.overrides.find((o) => o.date === dayIso);
+      const effWd = ov ? ov.weekday : wd;
+      return {
+        label: WOCHENTAGE[i],
+        num: d.getDate(),
+        isToday: dayIso === todayISO(),
+        trained: logs.some((l) => l.date === dayIso),
+        isTraining: effWd >= 0 && trainingWds.has(effWd),
+      };
+    });
+  }, [logs, schedule]);
+
+  // Mini-Charts: e1RM (Epley) und Tonnage je Trainingstag
+  const charts = useMemo(() => {
+    const byDate = new Map<string, { e1rm: number; tonnage: number }>();
+    for (const l of logs) {
+      const e = byDate.get(l.date) ?? { e1rm: 0, tonnage: 0 };
+      const est = l.weight_kg > 0 && l.reps > 0 && l.reps <= 12 ? l.weight_kg * (1 + l.reps / 30) : 0;
+      e.e1rm = Math.max(e.e1rm, est);
+      e.tonnage += l.weight_kg * l.reps;
+      byDate.set(l.date, e);
+    }
+    const dates = [...byDate.keys()].sort().slice(-14);
+    return {
+      e1rm: dates.map((d) => Math.round(byDate.get(d)?.e1rm ?? 0)),
+      tonnage: dates.map((d) => Math.round((byDate.get(d)?.tonnage ?? 0) / 1000)),
+    };
+  }, [logs]);
+
+  // Heutiges Workout: Label, Dauer, Sätze
+  const todayWorkout = useMemo(() => {
+    const groups = [...new Set(workout.slice(0, 6).map((e) => e.muscle_group))];
+    const label = schedule?.today.isTrainingDay === false ? 'Ruhetag' : groups.length > 1 ? 'Ganzkörper' : (groups[0] ?? 'Training');
+    const minutes = workout.reduce((sum, ex) => {
+      const [lo, hi] = ex.target_reps.split('-').map(Number);
+      const reps = ((lo || 8) + (hi || 12)) / 2;
+      return sum + (ex.default_sets * reps * 3 + (ex.default_sets - 1) * 90) / 60;
+    }, 0);
+    const h = Math.floor(minutes / 60);
+    const m = Math.round(minutes % 60);
+    return {
+      label,
+      dauer: h > 0 ? `${h}:${String(m).padStart(2, '0')} Stunden` : `${m} Minuten`,
+      sets: workout.reduce((s, e) => s + e.default_sets, 0),
+    };
+  }, [workout, schedule]);
+
+  const goals = summary?.goals;
+  const consumed = summary?.consumed ?? { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+  const remaining = summary?.remaining;
+  const doneSetsToday = logs.filter((l) => l.date === todayISO()).length;
+  const isTrainingToday = schedule?.today.isTrainingDay ?? true;
+
+  return (
+    <div className="space-y-3">
+      {/* Header: Avatar, Titel, Streak */}
+      <header className="flex items-center gap-3 pt-1">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-content">
+          <IconUser size={22} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-extrabold tracking-tight">Krafttraining</h1>
+          <p className="text-sm text-base-content/60">Hi, willkommen zurück.</p>
+        </div>
+        <span className="badge badge-soft font-mono flex items-center gap-1">
+          <IconFlame size={13} /> {streak}
+        </span>
+      </header>
+
+      {/* Wochenkalender */}
+      <section className="card bg-base-100 border border-base-300 shadow-card p-3">
+        <div className="grid grid-cols-7 gap-1 text-center">
+          {week.map((d) => (
+            <div key={d.label} className="flex flex-col items-center gap-1">
+              <span className="text-[10px] uppercase text-base-content/50">{d.label}</span>
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
+                  d.isToday ? 'ring-2 ring-primary text-primary border border-primary' : 'text-base-content'
+                }`}
+              >
+                {d.num}
+              </span>
+              <span className={`h-1 w-1 rounded-full ${d.trained ? 'bg-primary' : d.isTraining ? 'bg-base-content/40' : 'bg-transparent'}`} />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Task-Liste (Daily Challenges) */}
+      <section className="card bg-base-100 border border-base-300 shadow-card p-2">
+        <ul className="divide-y divide-base-300">
+          <li className="flex items-center gap-3 px-2 py-3">
+            <span className="h-8 w-1 rounded-full bg-primary" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Training</p>
+              <p className="truncate font-semibold">{todayWorkout.label}</p>
+            </div>
+            <span className="font-mono text-sm text-base-content/80">
+              {isTrainingToday ? `${doneSetsToday} / ${todayWorkout.sets}` : '—'}
+            </span>
+            <IconFlame size={16} />
+          </li>
+          <li className="flex items-center gap-3 px-2 py-3">
+            <span className="h-8 w-1 rounded-full bg-success" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Ernährung</p>
+              <p className="font-semibold">Kalorien</p>
+            </div>
+            <span className="font-mono text-sm text-base-content/80">
+              {goals ? `${Math.round(consumed.kcal)} / ${goals.kcal}` : '—'}
+            </span>
+          </li>
+          <li className="flex items-center gap-3 px-2 py-3">
+            <span className="h-8 w-1 rounded-full bg-secondary" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Ernährung</p>
+              <p className="font-semibold">Protein</p>
+            </div>
+            <span className="font-mono text-sm text-base-content/80">
+              {goals ? `${Math.round(consumed.proteinG)} / ${goals.proteinG} g` : '—'}
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      {/* Workout-Karte */}
+      <section className="card bg-base-100 border border-base-300 shadow-card p-4">
+        <button className="flex w-full items-center justify-between" onClick={() => onNavigate('workout')}>
+          <div className="text-left">
+            <p className="text-[10px] uppercase tracking-wider text-base-content/50">Krafttraining vom {todayISO()}</p>
+            <h2 className="mt-0.5 text-lg font-bold">{todayWorkout.label}</h2>
+            <p className="text-sm text-base-content/60">
+              {isTrainingToday
+                ? `${workout.length} Übungen · ${todayWorkout.dauer}`
+                : 'Heute ist Ruhetag — Training hierher verschiebbar'}
+            </p>
+          </div>
+          <IconDumbbell size={20} />
+        </button>
+        <button className="btn mt-3 w-full bg-white text-black hover:bg-white/90 border-0" onClick={() => onNavigate('workout')}>
+          {isTrainingToday ? 'Training anzeigen' : 'Training verschieben'}
+        </button>
+      </section>
+
+      {/* Mini-Charts */}
+      <section className="grid grid-cols-2 gap-3">
+        <div className="card bg-base-100 border border-base-300 shadow-card p-3">
+          <p className="text-xs text-base-content/50">Maximalkraft</p>
+          <p className="text-sm font-bold">{charts.e1rm.length > 0 ? `${charts.e1rm[charts.e1rm.length - 1]} kg` : '—'}</p>
+          <Sparkline data={charts.e1rm} />
+        </div>
+        <div className="card bg-base-100 border border-base-300 shadow-card p-3">
+          <p className="text-xs text-base-content/50">Volumen</p>
+          <p className="text-sm font-bold">{charts.tonnage.length > 0 ? `${charts.tonnage[charts.tonnage.length - 1]} t` : '—'}</p>
+          <Sparkline data={charts.tonnage} />
+        </div>
+      </section>
+
+      {/* Makros */}
+      {goals && (
+        <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Makros</h2>
+            <span className="badge badge-soft font-mono">{remaining ? `${Math.round(remaining.kcal)} kcal übrig` : ''}</span>
+          </div>
+          <ProgressBar label="Kalorien" consumed={consumed.kcal} goal={goals.kcal} unit="kcal" />
+          <ProgressBar label="Protein" consumed={consumed.proteinG} goal={goals.proteinG} unit="g" />
+          <ProgressBar label="Carbs" consumed={consumed.carbsG} goal={goals.carbsG} unit="g" />
+          <ProgressBar label="Fett" consumed={consumed.fatG} goal={goals.fatG} unit="g" />
+        </section>
+      )}
+    </div>
+  );
+}
