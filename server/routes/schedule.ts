@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getDb } from '../db.ts';
+import { generatePlan, planLabels } from '../plan.ts';
 
 /**
  * server/routes/schedule.ts — Trainingstage & Verschiebungen (pro User, req.userId as number)
@@ -51,6 +52,7 @@ function scheduleInfo(userId: number) {
   return {
     days,
     overrides,
+    planLabels: planLabels(db, userId),
     today: {
       date: t,
       weekday: wd,
@@ -80,6 +82,7 @@ scheduleRouter.put('/days', (req, res) => {
   db.prepare('DELETE FROM training_days WHERE user_id = ?').run(userId);
   const stmt = db.prepare('INSERT INTO training_days (user_id, weekday, label) VALUES (?, ?, ?)');
   [...wds.map(Number)].sort((a, b) => a - b).forEach((w, i) => stmt.run(userId, w, `Training ${'ABCDEFG'[i]}`));
+  generatePlan(db, userId); // Split an die neue Anzahl Tage anpassen
   res.json(scheduleInfo(userId));
 });
 

@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { getDb } from '../db.ts';
 import { todayRecommendation, lastSetsForExercise } from '../../shared/algorithm.js';
-import { equipmentFilter } from './equipment.ts';
+import { equipmentFilter, selectedEquipment } from './equipment.ts';
 import { todayISO } from './weight.ts';
+import { ensurePlan } from '../plan.ts';
+
+const wdOf = (date: string): number => (new Date(date + 'T12:00:00').getDay() + 6) % 7;
 
 /**
  * server/routes/workouts.ts — Workout-API (alle Daten pro User, req.userId)
@@ -61,17 +64,48 @@ function swapsFor(db: ReturnType<typeof getDb>, userId: number, date: string): S
     .all(userId, date) as unknown as SwapRow[];
 }
 
-/** Tagesplan: Übungen (Equipment-gefiltert) + angewendete Swaps für ein Datum. */
+/** Tagesplan: Übungen des Splits für den effektiven Wochentag des Datums + Swaps/Drops. */
 function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
-  // nur Übungen mit dem Equipment des Users (leere Auswahl = alle)
-  const { sql, params } = equipmentFilter(db, userId);
-  const exercises = db
-    .prepare(
-      `SELECT * FROM exercises
-       WHERE 1=1${sql}
-       ORDER BY CASE category WHEN 'compound' THEN 0 ELSE 1 END, muscle_group, name`,
-    )
-    .all(...params) as Record<string, unknown>[];
+  // effektiver Wochentag des Datums (Override > Datum), ist Trainingstag?
+  const wd = wdOf(date);
+  const ov = db.prepare('SELECT weekday FROM training_overrides WHERE user_id = ? AND date = ?').get(userId, date) as
+    | { weekday: number }
+    | undefined;
+  const effWd = ov ? ov.weekday : wd;
+  const isTrainingDay = ov ? ov.weekday >= 0 : !!db.prepare('SELECT 1 AS x FROM training_days WHERE user_id = ? AND weekday = ?').get(userId, wd);
+
+  ensurePlan(db, userId); // lazy: Plan generieren, falls noch keiner existiert
+
+  let exercises: Record<string, unknown>[] = [];
+  let label = '';
+  if (isTrainingDay && effWd >= 0) {
+    // Plan des Wochentags (Split), live gegen das Equipment des Users gefiltert
+    const planRows = db
+      .prepare(
+        `SELECT e.*, p.position, p.label FROM plan_exercises p
+         JOIN exercises e ON e.id = p.exercise_id
+         WHERE p.user_id = ? AND p.weekday = ? ORDER BY p.position`,
+      )
+      .all(userId, effWd) as (Record<string, unknown> & { label: string })[];
+    if (planRows.length > 0) {
+      label = planRows[0]?.label ?? '';
+      const sel = selectedEquipment(db, userId);
+      exercises = planRows.filter((r) => sel.length === 0 || sel.includes(String(r.equipment)));
+    }
+  }
+  if (!isTrainingDay) {
+    label = 'Ruhetag';
+  } else if (exercises.length === 0 && label === '') {
+    // Fallback: noch kein Plan für diesen Wochentag -> komplette (Equipment-gefilterte) Bibliothek
+    const { sql, params } = equipmentFilter(db, userId);
+    exercises = db
+      .prepare(
+        `SELECT * FROM exercises
+         WHERE 1=1${sql}
+         ORDER BY CASE category WHEN 'compound' THEN 0 ELSE 1 END, muscle_group, name`,
+      )
+      .all(...params) as Record<string, unknown>[];
+  }
 
   // Übungs-Tauschs für das Datum anwenden: from wird ausgeblendet, to bekommt swappedFrom=from
   // (to ist meist ohnehin in der Liste, da der Plan die gefilterte Bibliothek liefert;
@@ -107,7 +141,7 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
       if (alt) result.push(buildEntry(alt, s.from_exercise));
     }
   }
-  return { date, exercises: result, swaps, drops };
+  return { date, label, isTrainingDay, exercises: result, swaps, drops };
 }
 
 workoutsRouter.get('/today', (req, res) => {

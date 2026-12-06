@@ -70,6 +70,7 @@ export function Workout() {
   const [exercises, setExercises] = useState<WorkoutEntry[]>([]);
   const [swaps, setSwaps] = useState<SwapRow[]>([]);
   const [drops, setDrops] = useState<DropRow[]>([]);
+  const [todayLabel, setTodayLabel] = useState('');
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
   // Alternativübungen-Picker
@@ -98,6 +99,7 @@ export function Workout() {
       setExercises(r.exercises);
       setSwaps(r.swaps);
       setDrops(r.drops);
+      setTodayLabel(r.label);
     });
 
   useEffect(() => {
@@ -148,7 +150,7 @@ export function Workout() {
       const ov = schedule.overrides.find((o) => o.date === dayIso);
       const eff = ov ? ov.weekday : wd;
       if (eff >= 0 && trainingWds.has(eff)) {
-        out.push({ date: dayIso, label: schedule.days.find((x) => x.weekday === eff)?.label ?? 'Training' });
+        out.push({ date: dayIso, label: schedule.planLabels?.[eff] ?? schedule.days.find((x) => x.weekday === eff)?.label ?? 'Training' });
       }
     }
     return out;
@@ -312,6 +314,7 @@ export function Workout() {
           <span className="badge bg-transparent border border-success text-success font-semibold">Deload</span>
         )}
         <span className="badge badge-soft font-mono">{minutes} Minuten</span>
+        {todayLabel && <span className="badge badge-soft badge-primary font-semibold">{todayLabel}</span>}
         <span className="badge badge-soft font-mono">Gym</span>
       </div>
 

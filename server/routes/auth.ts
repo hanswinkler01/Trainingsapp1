@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { getDb, assignLegacyData, ensureTrainingDays, ensureEquipment } from '../db.ts';
+import { ensurePlan } from '../plan.ts';
 import { signToken, requireUser, isDeveloperEmail } from '../auth.ts';
 
 /**
@@ -65,6 +66,7 @@ authRouter.post('/register', async (req, res, next) => {
     assignLegacyData(getDb());
     ensureTrainingDays(getDb(), user.id);
     ensureEquipment(getDb(), user.id);
+    ensurePlan(getDb(), user.id);
     res.status(201).json({ token: signToken(user.id), user: publicUser(user) });
   } catch (err) {
     next(err);

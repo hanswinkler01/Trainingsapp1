@@ -143,6 +143,7 @@ export interface ScheduleOverride {
 export interface ScheduleInfo {
   days: ScheduleDay[];
   overrides: ScheduleOverride[];
+  planLabels: Record<number, string>; // Split-Label je Wochentag, z. B. {0: 'Push'}
   today: { date: string; weekday: number; isTrainingDay: boolean; label: string };
 }
 
@@ -225,8 +226,14 @@ export const api = {
   // --- Workouts / Ernährung / Schedule ---
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
-  getTodayWorkout: () => req<{ exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[]; date: string }>('/api/workouts/today'),
-  getDayPlan: (date: string) => req<{ date: string; exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[] }>(`/api/workouts/day/${date}`),
+  getTodayWorkout: () =>
+    req<{ exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[]; date: string; label: string; isTrainingDay: boolean }>(
+      '/api/workouts/today',
+    ),
+  getDayPlan: (date: string) =>
+    req<{ date: string; label: string; isTrainingDay: boolean; exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[] }>(
+      `/api/workouts/day/${date}`,
+    ),
   getSwaps: (date?: string) => req<{ swaps: SwapRow[] }>(`/api/workouts/swaps${date ? `?date=${date}` : ''}`),
   swapExercise: (from: string, to: string, date?: string) =>
     req<{ swaps: SwapRow[] }>('/api/workouts/swaps', {

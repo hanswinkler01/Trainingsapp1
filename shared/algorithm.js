@@ -334,3 +334,80 @@ export function weeklyCalorieAdjustment({ currentTargetKcal, goal, weightKg, tre
         : 'Gewichtstrend im Zielkorridor — Kalorienziel bleibt.';
   return { checkinNeeded: deltaKcal !== 0, newTargetKcal, deltaKcal: newTargetKcal - currentTargetKcal, note };
 }
+
+// ============================================================================
+// 8. WOCHENSPLIT — welcher Trainingstag trainiert welche Muskelgruppen (Spec: Split je Trainingstagen)
+// ============================================================================
+
+/** Split-Typen je Anzahl Trainingstage pro Woche. */
+export const SPLIT_MUSCLES = {
+  full_body: ['legs', 'chest', 'back', 'shoulders', 'arms', 'core'],
+  upper: ['chest', 'back', 'shoulders', 'arms'],
+  lower: ['legs', 'core'],
+  push: ['chest', 'shoulders', 'arms'],
+  pull: ['back', 'arms'],
+  legs: ['legs', 'core'],
+};
+
+export const SPLIT_LABELS = {
+  full_body: 'Ganzkörper',
+  upper: 'Oberkörper',
+  lower: 'Unterkörper',
+  push: 'Push',
+  pull: 'Pull',
+  legs: 'Beine',
+};
+
+/** Max. Übungen pro Tag — ein Tag soll nicht vollgepackt sein. */
+export const MAX_EXERCISES_PER_DAY = { full_body: 6, upper: 5, lower: 5, push: 5, pull: 5, legs: 5 };
+
+/**
+ * Split-Struktur je Anzahl Trainingstage (genau n Einträge, in Wochenordnung):
+ * 1–3 Tage Ganzkörper, 4 Tage Ober/Unter alternating, 5–6 Tage Push/Pull/Beine/…
+ */
+export function splitFor(daysPerWeek) {
+  const n = Math.max(1, Math.min(6, daysPerWeek));
+  if (n <= 3) return Array(n).fill('full_body');
+  if (n === 4) return ['upper', 'lower', 'upper', 'lower'];
+  return ['push', 'pull', 'legs', 'upper', 'lower', 'full_body'].slice(0, n);
+}
+
+/**
+ * Wählt die Übungen für einen Split-Tag: pro Muskelgruppe round-robin, Grundübungen (compound)
+ * zuerst, Deckel MAX_EXERCISES_PER_DAY. dayIndex rotiert die Muskelgruppen-Reihenfolge, damit
+ * gleiche Splits (z. B. 3× Ganzkörper) nicht jeden Tag dieselben Übungen liefern.
+ * @param {Array} exercises alle verfügbaren Übungen (mit muscle_group, category, id, name)
+ * @param {string} split Split-Typ @param {number} dayIndex 0-basierter Index des Trainingstags
+ * @returns {Array} gewählte Übungen (max. Deckel), Reihenfolge = Trainingsreihenfolge
+ */
+export function pickExercisesForDay(exercises, split, dayIndex = 0) {
+  const muscles = SPLIT_MUSCLES[split] ?? SPLIT_MUSCLES.full_body;
+  const cap = MAX_EXERCISES_PER_DAY[split] ?? 6;
+  const rot = muscles.length > 0 ? dayIndex % muscles.length : 0;
+  const orderedMuscles = [...muscles.slice(rot), ...muscles.slice(0, rot)];
+  const candidates = exercises.filter((e) => orderedMuscles.includes(e.muscle_group));
+  const byMuscle = new Map(
+    orderedMuscles.map((m) => {
+      const list = candidates
+        .filter((e) => e.muscle_group === m)
+        .sort((a, b) => (a.category === 'compound' ? 0 : 1) - (b.category === 'compound' ? 0 : 1) || String(a.name).localeCompare(String(b.name)));
+      // pro Muskelgruppe um dayIndex rotieren -> gleiche Splits liefern nicht dieselben Übungen
+      const off = list.length > 0 ? dayIndex % list.length : 0; // nur dayIndex — Muscle-Order rotiert schon separat
+      return [m, [...list.slice(off), ...list.slice(0, off)]];
+    }),
+  );
+  const chosen = [];
+  let added = true;
+  while (chosen.length < cap && added) {
+    added = false;
+    for (const m of orderedMuscles) {
+      if (chosen.length >= cap) break;
+      const next = (byMuscle.get(m) ?? []).find((e) => !chosen.includes(e));
+      if (next) {
+        chosen.push(next);
+        added = true;
+      }
+    }
+  }
+  return chosen;
+}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   lastSetsForExercise,
+  pickExercisesForDay,
+  splitFor,
   parseRepsRange,
   progressionStepKg,
   recommendForToday,
@@ -124,5 +126,52 @@ describe('lastSetsForExercise (SQL-Bindung)', () => {
     expect(calls[0]).toEqual(['ex1', 7, 'ex1', 7]);
     lastSetsForExercise(fakeDb as never, 'ex1');
     expect(calls[1]).toEqual(['ex1', 'ex1']);
+  });
+});
+
+describe('splitFor (Wochen-Split)', () => {
+  it('1–3 Tage = Ganzkörper', () => {
+    expect(splitFor(1)).toEqual(['full_body']);
+    expect(splitFor(3)).toEqual(['full_body', 'full_body', 'full_body']);
+  });
+  it('4 Tage = Ober/Unter alternating', () => {
+    expect(splitFor(4)).toEqual(['upper', 'lower', 'upper', 'lower']);
+  });
+  it('5–6 Tage = Push/Pull/Beine/…', () => {
+    expect(splitFor(5)).toEqual(['push', 'pull', 'legs', 'upper', 'lower']);
+    expect(splitFor(6).length).toBe(6);
+  });
+});
+
+describe('pickExercisesForDay', () => {
+  const lib = [
+    { id: 'squat', muscle_group: 'legs', category: 'compound', name: 'Kniebeugen' },
+    { id: 'legcurl', muscle_group: 'legs', category: 'isolation', name: 'Beinbeuger' },
+    { id: 'bench', muscle_group: 'chest', category: 'compound', name: 'Bankdrücken' },
+    { id: 'fly', muscle_group: 'chest', category: 'isolation', name: 'Fliegende' },
+    { id: 'row', muscle_group: 'back', category: 'compound', name: 'Rudern' },
+    { id: 'pulldown', muscle_group: 'back', category: 'isolation', name: 'Latzug' },
+    { id: 'ohp', muscle_group: 'shoulders', category: 'compound', name: 'Schulterdrücken' },
+    { id: 'curl', muscle_group: 'arms', category: 'isolation', name: 'Bizepscurls' },
+    { id: 'plank', muscle_group: 'core', category: 'isolation', name: 'Plank' },
+  ];
+
+  it('deckelt auf MAX_EXERCISES_PER_DAY und nimmt compound zuerst', () => {
+    const day = pickExercisesForDay(lib, 'push', 0);
+    expect(day.length).toBeLessThanOrEqual(5);
+    expect(day[0].id).toBe('bench'); // chest compound zuerst
+    expect(day.map((e) => e.id)).toContain('ohp');
+  });
+
+  it('Ganzkörper-Tage unterscheiden sich durch Rotation (nicht jeden Tag dieselben Übungen)', () => {
+    const sets = [0, 1, 2].map((i) => new Set(pickExercisesForDay(lib, 'full_body', i).map((e) => e.id)));
+    // mindestens zwei der drei Tage haben eine andere Übungsauswahl
+    const distinct = new Set(sets.map((s) => [...s].sort().join(',')));
+    expect(distinct.size).toBeGreaterThan(1);
+  });
+
+  it('Push-Tag hat keine Bein-Übungen', () => {
+    const day = pickExercisesForDay(lib, 'push', 0);
+    expect(day.every((e) => ['chest', 'shoulders', 'arms'].includes(e.muscle_group))).toBe(true);
   });
 });

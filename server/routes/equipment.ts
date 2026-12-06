@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, ALL_EQUIPMENT } from '../db.ts';
+import { generatePlan } from '../plan.ts';
 
 /**
  * server/routes/equipment.ts — Equipment-Auswahl pro User.
@@ -49,5 +50,6 @@ equipmentRouter.put('/', (req, res) => {
   db.prepare('DELETE FROM user_equipment WHERE user_id = ?').run(userId);
   const stmt = db.prepare('INSERT INTO user_equipment (user_id, equipment) VALUES (?, ?)');
   for (const eq of list as string[]) stmt.run(userId, eq);
+  generatePlan(db, userId); // Plan an das verfügbare Equipment anpassen
   res.json({ all: [...ALL_EQUIPMENT], selected: selectedEquipment(db, userId) });
 });

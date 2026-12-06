@@ -120,7 +120,19 @@ CREATE TABLE IF NOT EXISTS workout_drops (
   PRIMARY KEY (user_id, date, exercise_id)
 );
 
--- 10) Gewichts-Verlauf: ein Datensatz pro User und Tag (Upsert) — tägliches Wiegen
+-- 10) Wochenplan: Übungen pro User + Trainingstag (Wochentag) — Split aus splitFor() (Push/Pull/Beine/…)
+--     wird bei Registrierung, Änderung der Trainingstage oder des Equipments neu generiert
+CREATE TABLE IF NOT EXISTS plan_exercises (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  weekday     INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  exercise_id TEXT NOT NULL REFERENCES exercises(id),
+  position    INTEGER NOT NULL DEFAULT 0,          -- Reihenfolge im Trainingstag
+  label       TEXT NOT NULL DEFAULT '',             -- Split-Label, z. B. 'Push' (gleich je weekday)
+  PRIMARY KEY (user_id, weekday, exercise_id)
+);
+CREATE INDEX IF NOT EXISTS idx_plan_exercises_user ON plan_exercises(user_id, weekday);
+
+-- 11) Gewichts-Verlauf: ein Datensatz pro User und Tag (Upsert) — tägliches Wiegen
 CREATE TABLE IF NOT EXISTS weight_logs (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
