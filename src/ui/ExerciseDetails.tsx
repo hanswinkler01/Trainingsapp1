@@ -9,13 +9,24 @@ import { api, type ExerciseDetails as ExerciseDetailsData } from '../api';
 
 const cache = new Map<string, ExerciseDetailsData | null>();
 
-export function ExerciseDetailsPanel({ exerciseId }: { exerciseId: string }) {
-  const [open, setOpen] = useState(false);
+export function ExerciseDetailsPanel({
+  exerciseId,
+  open: openProp,
+  onToggle,
+}: {
+  exerciseId: string;
+  /** Kontrollierter Modus: Zustand von außen (z. B. „Ausführung“-Button in der Session). */
+  open?: boolean;
+  onToggle?: (next: boolean) => void;
+}) {
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
   const [data, setData] = useState<ExerciseDetailsData | null | undefined>(cache.get(exerciseId));
 
   const toggle = async () => {
     const next = !open;
-    setOpen(next);
+    if (onToggle) onToggle(next);
+    else setOpenState(next);
     if (next && data === undefined) {
       try {
         const r = await api.getExercise(exerciseId);
@@ -30,9 +41,11 @@ export function ExerciseDetailsPanel({ exerciseId }: { exerciseId: string }) {
 
   return (
     <div className="mt-1">
-      <button type="button" className="btn btn-ghost btn-xs px-1 text-primary" aria-expanded={open} onClick={() => void toggle()}>
-        Anleitung {open ? '▴' : '▾'}
-      </button>
+      {onToggle === undefined && (
+        <button type="button" className="btn btn-ghost btn-xs px-1 text-primary" aria-expanded={open} onClick={() => void toggle()}>
+          Anleitung {open ? '▴' : '▾'}
+        </button>
+      )}
       {open && (
         <div className="mt-1 rounded-lg border border-base-300 bg-base-200 p-3 text-sm">
           {data === undefined && <p className="text-xs text-base-content/50">lade…</p>}

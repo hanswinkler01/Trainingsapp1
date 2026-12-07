@@ -3,13 +3,8 @@ import { isLegacyFormat, parseLegacySessions } from '../domain/legacyImport';
 import { parseState, serializeState } from '../domain/storage';
 import { useStore } from '../state/store';
 
-type Theme = 'mci' | 'h2-light' | 'h2-dark' | 'h2-contrast';
-const THEMES: { id: Theme; label: string }[] = [
-  { id: 'mci', label: 'MCI Dark' },
-  { id: 'h2-light', label: 'Hell' },
-  { id: 'h2-dark', label: 'Dunkel' },
-  { id: 'h2-contrast', label: 'Kontrast' },
-];
+type Theme = 'mci-glow';
+const THEMES: { id: Theme; label: string }[] = [{ id: 'mci-glow', label: 'MCI Dark + Glow' }];
 
 const GOAL_LABELS: Record<string, string> = {
   muscle: 'Muskeln aufbauen',
@@ -64,7 +59,7 @@ export function Profile() {
     ev.target.value = '';
   }
   const [theme, setTheme] = useState<Theme>(
-    () => (document.documentElement.dataset.theme as Theme) || 'mci',
+    () => (document.documentElement.dataset.theme as Theme) || 'mci-glow',
   );
 
   useEffect(() => {

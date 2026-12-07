@@ -10,7 +10,7 @@ import { Datenschutz } from './ui/Datenschutz';
 import { IconHome, IconDumbbell, IconMeal, IconUser } from './ui/icons';
 
 /**
- * App-Shell — Mobile-First (max-w-md, Bottom-Nav), dunkles Theme (data-theme="mci").
+ * App-Shell — Mobile-First (max-w-md, Bottom-Nav), Theme „mci-glow" (Corporate Design MCI Dark + Glow, design-mci/).
  * Tabs: Heute · Workout · Essen · Profil (Einstellungen).
  *
  * Auth (Multi-User wie in der Meal-Prep-App): JWT-Token in localStorage, beim Start

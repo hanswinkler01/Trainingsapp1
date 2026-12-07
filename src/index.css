@@ -1,5 +1,5 @@
-@import './design-v2/tokens.css';
-@import './design-v2/components.css';
+@import '../design-mci/tokens.css';
+@import '../design-mci/components.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -15,62 +15,6 @@
     outline: 3px solid oklch(var(--p));
     outline-offset: 2px;
   }
-}
-
-/* MCI-Design: Font override (Farben kommen als DaisyUI-Theme 'mci' aus tailwind.config.cjs) */
-[data-theme='mci'] body {
-  font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
-}
-[data-theme='mci'] .card--tinted {
-  background: color-mix(in srgb, var(--p) 14%, var(--b1));
-  border-color: color-mix(in srgb, var(--p) 35%, var(--b3));
-}
-[data-theme='mci'] .badge-soft {
-  background: color-mix(in srgb, var(--p) 18%, var(--b1));
-  color: var(--pf);
-}
-[data-theme='mci'] h1,
-[data-theme='mci'] h2,
-[data-theme='mci'] h3,
-[data-theme='mci'] h4 {
-  font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
-  font-weight: 800;
-}
-
-@layer components {
-  /* Ausgewählte Option flächig hervorheben (Pfirsich-Tint + Koralle-Rand) */
-  .option-card {
-    @apply w-full text-left rounded-box border-2 border-base-300 bg-base-100 px-4 py-3 flex items-center gap-3 transition-colors;
-  }
-  .option-card:hover {
-    border-color: var(--p);
-  }
-  .option-card[aria-pressed='true'] {
-    @apply border-primary bg-pfirsich/50;
-  }
-  /* Kompakte Chips (Location/Equipment) bei Auswahl einfärben */
-  .chip-3d[aria-pressed='true'] {
-    background: color-mix(in srgb, var(--s) 55%, transparent);
-    border-radius: 999px;
-    padding: 6px 14px 6px 8px;
-  }
-}
-
-/* DaisyUI schreibt Theme-Farben als oklch-Kanäle ("--p: 70% .2 45"), design-v2/components.css
-   verwendet var(--p) aber als volle Farbe — dadurch waren Clay-Buttons (btn-3d) und deren
-   Fokus-Ring unwirksam (transparent). Gleiche Werte wie in components.css, als oklch() aufgeloest. */
-.btn-3d {
-  --edge: color-mix(in srgb, oklch(var(--p)) 68%, black);
-  background: oklch(var(--p));
-  color: oklch(var(--pc));
-}
-.btn-3d:focus-visible {
-  outline: 3px solid oklch(var(--p));
-}
-.btn-3d--accent {
-  --edge: color-mix(in srgb, oklch(var(--a)) 68%, black);
-  background: oklch(var(--a));
-  color: oklch(var(--ac));
 }
 
 /* Zahlenfelder ohne Spinner-Pfeile (PC-Pfeiltasten aendern sonst den Wert);
