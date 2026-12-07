@@ -20,11 +20,6 @@
 /* MCI-Design: Font override (Farben kommen als DaisyUI-Theme 'mci' aus tailwind.config.cjs) */
 [data-theme='mci'] body {
   font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
-  /* dezenter Orange-Glow wie im MCI-Vorbild (oben rechts, zweite Stufe links) */
-  background-image:
-    radial-gradient(420px 300px at 88% -4%, rgba(255, 107, 0, 0.22), transparent 65%),
-    radial-gradient(360px 280px at -10% 30%, rgba(255, 107, 0, 0.08), transparent 60%);
-  background-attachment: fixed;
 }
 [data-theme='mci'] .card--tinted {
   background: color-mix(in srgb, var(--p) 14%, var(--b1));
