@@ -16,10 +16,12 @@ import { ExerciseDetailsPanel } from './ExerciseDetails';
  * Sekunden statt Wiederholungen. Tausch (⇄) / Entfernen (✕) wirken auf dieses Datum.
  */
 
+// Eingaben als Strings — erst beim Loggen geparst. Sonst wird ein geleertes Feld
+// sofort wieder zu "0" (Number('') === 0) und man kann die 0 nicht weglöschen.
 interface SetInput {
-  weight: number;
-  reps: number;
-  rir: number | null;
+  weight: string;
+  reps: string;
+  rir: string;
 }
 
 const EQUIPMENT_LABELS: Record<string, string> = {
@@ -204,12 +206,14 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     const hint = nextHint[ex.id];
     const sets = ex.sets ?? ex.default_sets;
     if (hint && firstUndoneSet({ ...ex, sets } as WorkoutEntry & { sets: number }) === setIndex) {
-      return { weight: hint.weight, reps: hint.reps, rir: timed ? null : ex.target_rir };
+      return { weight: hint.weight > 0 ? String(hint.weight) : '', reps: String(hint.reps), rir: timed ? '' : String(ex.target_rir) };
     }
+    // Gewicht 0 -> leeres Feld (statt "0"), damit man direkt reintippen kann
+    const w = ex.rec?.weightKg ?? ex.last?.weight_kg ?? 0;
     return {
-      weight: ex.rec?.weightKg ?? ex.last?.weight_kg ?? 0,
-      reps: hi,
-      rir: timed ? null : ex.target_rir,
+      weight: w > 0 ? String(w) : '',
+      reps: String(hi),
+      rir: timed ? '' : String(ex.target_rir),
     };
   };
 
@@ -217,13 +221,8 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     setInputs((prev) => {
       const key = `${exId}#${setIndex}`;
       const ex = findEx(exId);
-      const cur = prev[key] ?? (ex ? inputFor(ex, setIndex) : { weight: 0, reps: 0, rir: 0 });
-      const next: SetInput = { ...cur, ...patch };
-      // Eingaben clampen: Gewicht/Wdh nie negativ, RIR 0–5 — sonst schlägt das Server-Logging fehl
-      if (patch.weight !== undefined) next.weight = Math.max(0, Number.isFinite(next.weight) ? next.weight : 0);
-      if (patch.reps !== undefined) next.reps = Math.max(0, Math.round(Number.isFinite(next.reps) ? next.reps : 0));
-      if (patch.rir !== undefined && next.rir != null) next.rir = Math.min(5, Math.max(0, Math.round(next.rir)));
-      return { ...prev, [key]: next };
+      const cur = prev[key] ?? (ex ? inputFor(ex, setIndex) : { weight: '', reps: '', rir: '' });
+      return { ...prev, [key]: { ...cur, ...patch } };
     });
   };
 
@@ -234,26 +233,30 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     if (!checked) return;
     const input = inputFor(ex, setIndex);
     const timed = isTimedExercise(ex);
+    // Strings parsen + clampen: Gewicht/Wdh nie negativ, RIR 0–5 — sonst schlägt das Server-Logging fehl
+    const weight = Math.max(0, Number(input.weight) || 0);
+    const reps = Math.max(0, Math.round(Number(input.reps) || 0));
+    const rir = timed || input.rir === '' ? null : Math.min(5, Math.max(0, Math.round(Number(input.rir) || 0)));
     try {
       const { log } = await api.logSet({
         date,
         exercise_id: ex.id,
         set_index: setIndex,
-        weight_kg: input.weight,
-        reps: input.reps,
-        rir: timed ? null : input.rir,
+        weight_kg: weight,
+        reps,
+        rir,
       });
       setLogs((prev) => [...prev, log]);
       setRest(CFG.DAY_FORM.defaultRestS); // Pausen-Timer automatisch starten
       const [lo, hi] = parseRepsRange(ex.target_reps) as [number, number];
       if (timed) {
         // Zeit-Übung: Dauer statt Gewicht anpassen (±5 s)
-        const delta = input.reps >= hi ? 5 : input.reps <= lo ? -5 : 0;
+        const delta = reps >= hi ? 5 : reps <= lo ? -5 : 0;
         const secs = Math.max(10, hi + delta);
         setNextHint((prev) => ({
           ...prev,
           [ex.id]: {
-            weight: input.weight,
+            weight,
             reps: secs,
             note: `Nächster Satz: ${secs} s halten${delta > 0 ? ' (+5 s — Ziel erreicht)' : delta < 0 ? ' (−5 s — knapp gehalten)' : ''}`,
           },
@@ -261,8 +264,8 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
       } else {
         // T3–T5: nächsten Satz sofort neu vorschlagen — Gewicht/Wdh an RIR-Leistung anpassen
         const step = progressionStepKg(ex.equipment, ex.muscle_group);
-        const planned = { weightKg: ex.rec?.weightKg ?? input.weight, repsPlanned: hi, rirPlanned: ex.target_rir };
-        const r = recommendNextSet(planned, { weightKg: input.weight, repsActual: input.reps, rirActual: input.rir ?? planned.rirPlanned }, step);
+        const planned = { weightKg: ex.rec?.weightKg ?? weight, repsPlanned: hi, rirPlanned: ex.target_rir };
+        const r = recommendNextSet(planned, { weightKg: weight, repsActual: reps, rirActual: rir ?? planned.rirPlanned }, step);
         let note = `Nächster Satz: ${r.weightKg} kg × ${r.repsPlanned} @ RIR ${r.rirPlanned}`;
         if (r.deltaKg > 0) note += ` (+${r.deltaKg} kg — Ziel übertroffen)`;
         else if (r.deltaKg < 0) note += ` (−${-r.deltaKg} kg — heute hart)`;
@@ -467,24 +470,26 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                         kg
                         <input
                           type="number"
+                          inputMode="decimal"
                           step="0.5"
                           min={0}
-                          className="input input-sm field-3d w-20"
+                          className="input input-sm field-3d w-20 no-spinner"
                           value={input.weight}
                           disabled={isDone}
-                          onChange={(e) => setInput(ex.id, setIndex, { weight: Number(e.target.value) })}
+                          onChange={(e) => setInput(ex.id, setIndex, { weight: e.target.value })}
                         />
                       </label>
                       <label className="flex items-center gap-1 text-xs">
                         {timed ? 'Sek' : 'Wdh'}
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={0}
                           step={timed ? 5 : 1}
-                          className="input input-sm field-3d w-16"
+                          className="input input-sm field-3d w-16 no-spinner"
                           value={input.reps}
                           disabled={isDone}
-                          onChange={(e) => setInput(ex.id, setIndex, { reps: Number(e.target.value) })}
+                          onChange={(e) => setInput(ex.id, setIndex, { reps: e.target.value })}
                         />
                       </label>
                       {!timed && (
@@ -492,13 +497,14 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                           RIR
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             max={5}
                             step={1}
-                            className="input input-sm field-3d w-14"
-                            value={input.rir ?? ''}
+                            className="input input-sm field-3d w-14 no-spinner"
+                            value={input.rir}
                             disabled={isDone}
-                            onChange={(e) => setInput(ex.id, setIndex, { rir: e.target.value === '' ? null : Number(e.target.value) })}
+                            onChange={(e) => setInput(ex.id, setIndex, { rir: e.target.value })}
                           />
                         </label>
                       )}
