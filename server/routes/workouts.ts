@@ -108,13 +108,12 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
   }
 
   // Übungs-Tauschs für das Datum anwenden: from wird ausgeblendet, to bekommt swappedFrom=from
-  // (to ist meist ohnehin in der Liste, da der Plan die gefilterte Bibliothek liefert;
-  //  ist to nicht in der Liste — z. B. wegen Equipment-Filter — wird es angehängt)
+  // und steht an der Position von from (Reihenfolge bleibt stabil); ist to ohnehin in der
+  // Liste, bekommt nur der vorhandene Eintrag das Badge — nie ein Duplikat
   const swaps = swapsFor(db, userId, date);
   const drops = dropsFor(db, userId, date);
   const droppedIds = new Set(drops.map((d) => d.exercise_id));
   // weggetauscht (Swap) ODER entfernt (Drop) — Drops gewinnen auch über Swap-Ziele
-  const removed = new Set([...swaps.map((s) => s.from_exercise), ...droppedIds]);
   const presentIds = new Set(exercises.map((e) => String(e.id)));
 
   const buildEntry = (ex: Record<string, unknown>, swappedFrom: string | null) => {
@@ -129,16 +128,37 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
   };
 
   const result: unknown[] = [];
+  const appended = new Set<string>(); // angehängte Swap-Ziele (nie doppelt)
+  const exById = (id: string) =>
+    exercises.find((e) => String(e.id) === id) ??
+    (db.prepare('SELECT * FROM exercises WHERE id = ?').get(id) as Record<string, unknown> | undefined);
   for (const ex of exercises) {
     const id = String(ex.id);
-    if (removed.has(id)) continue; // weggetauscht
+    if (droppedIds.has(id)) continue; // entfernt
+    const swapFrom = swaps.find((s) => s.from_exercise === id);
+    if (swapFrom) {
+      const toId = swapFrom.to_exercise;
+      // Swap-Ziel an der Position der Original-Übung einfügen (Reihenfolge bleibt stabil);
+      // ist das Ziel ohnehin in der Liste, fällt der from-Eintrag einfach weg (Badge am Ziel)
+      if (presentIds.has(toId) || droppedIds.has(toId) || appended.has(toId)) continue;
+      const alt = exById(toId);
+      if (alt) {
+        result.push(buildEntry(alt, id));
+        appended.add(toId);
+      }
+      continue;
+    }
     const swapToMe = swaps.find((s) => s.to_exercise === id);
     result.push(buildEntry(ex, swapToMe ? swapToMe.from_exercise : null));
   }
+  // Übrige Swap-Ziele (deren from z. B. gedroppt wurde) einmalig anhängen
   for (const s of swaps) {
-    if (!presentIds.has(s.to_exercise) && !droppedIds.has(s.to_exercise)) {
-      const alt = db.prepare('SELECT * FROM exercises WHERE id = ?').get(s.to_exercise) as Record<string, unknown> | undefined;
-      if (alt) result.push(buildEntry(alt, s.from_exercise));
+    if (!presentIds.has(s.to_exercise) && !appended.has(s.to_exercise) && !droppedIds.has(s.to_exercise)) {
+      const alt = exById(s.to_exercise);
+      if (alt) {
+        result.push(buildEntry(alt, s.from_exercise));
+        appended.add(s.to_exercise);
+      }
     }
   }
   return { date, label, isTrainingDay, exercises: result, swaps, drops };

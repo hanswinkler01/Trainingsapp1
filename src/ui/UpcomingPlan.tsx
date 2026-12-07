@@ -143,10 +143,12 @@ function DayPlan({ date }: { date: string }) {
             <li key={ex.id}>
               <div className="flex items-center justify-between gap-2 rounded-lg bg-base-200 px-2.5 py-1.5 text-sm">
                 <span className="min-w-0">
-                  <span className="block truncate font-medium">
-                    {ex.name}
-                    {swapToMe && <span className="ml-1 badge badge-soft badge-primary badge-xs">⇄ statt {swapToMe.from_name}</span>}
-                  </span>
+                  <span className="block truncate font-medium">{ex.name}</span>
+                  {swapToMe && (
+                    <span className="badge badge-soft badge-primary badge-xs mt-0.5 max-w-full truncate" title={`Statt ${swapToMe.from_name}`}>
+                      ⇄ statt {swapToMe.from_name}
+                    </span>
+                  )}
                   <span className="text-[11px] text-base-content/50">
                     {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group} · {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.default_sets}×
                     {ex.target_reps}
@@ -155,8 +157,8 @@ function DayPlan({ date }: { date: string }) {
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
                   {swapToMe ? (
-                    <button className="btn btn-ghost btn-xs text-error" aria-label="Tausch aufheben" onClick={() => void doUnswap(swapToMe.from_exercise)}>
-                      ✕
+                    <button className="btn btn-ghost btn-xs text-primary" aria-label="Tausch aufheben" title="Tausch aufheben (Originalübung wiederherstellen)" onClick={() => void doUnswap(swapToMe.from_exercise)}>
+                      ↺
                     </button>
                   ) : (
                     <button

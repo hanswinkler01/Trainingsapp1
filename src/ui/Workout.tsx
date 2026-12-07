@@ -412,7 +412,7 @@ export function Workout() {
           className={`card border p-4 ${ex.dropped ? 'border-base-300 bg-base-100 opacity-50' : 'border-base-300 bg-base-100 shadow-card'}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <div className={ex.dropped ? 'line-through' : ''}>
+            <div className={`min-w-0 flex-1 ${ex.dropped ? 'line-through' : ''}`}>
               <p className="text-[10px] uppercase tracking-wider text-base-content/50">{ex.muscle_group}</p>
               <h2 className="font-semibold">{ex.name}</h2>
               <p className="text-xs text-base-content/60">
@@ -427,9 +427,12 @@ export function Workout() {
               )}
               <ExerciseDetailsPanel exerciseId={ex.id} />
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
               {ex.swappedFrom && (
-                <span className="badge badge-soft badge-primary" title={`Statt ${swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? ex.swappedFrom}`}>
+                <span
+                  className="badge badge-soft badge-primary max-w-[150px] truncate"
+                  title={`Statt ${swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? ex.swappedFrom}`}
+                >
                   ⇄ statt {swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? '…'}
                 </span>
               )}
@@ -438,12 +441,12 @@ export function Workout() {
               </span>
               {ex.swappedFrom ? (
                 <button
-                  className="btn btn-ghost btn-xs text-error"
+                  className="btn btn-ghost btn-xs text-primary"
                   aria-label="Tausch aufheben"
-                  title="Tausch aufheben"
+                  title="Tausch aufheben (Originalübung wiederherstellen)"
                   onClick={() => void doUnswap(ex.swappedFrom as string)}
                 >
-                  ✕
+                  ↺
                 </button>
               ) : (
                 <button
