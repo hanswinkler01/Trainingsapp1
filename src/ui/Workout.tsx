@@ -24,12 +24,13 @@ export function Workout() {
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
   const [todayPlan, setTodayPlan] = useState<{ label: string; isTrainingDay: boolean; exercises: WorkoutEntry[] } | null>(null);
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
+  const [doneDates, setDoneDates] = useState<ReadonlySet<string>>(new Set());
   const [sessionDate, setSessionDate] = useState<string | null>(null);
   const [openDate, setOpenDate] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState('');
   const [pullFrom, setPullFrom] = useState('');
 
-  useEffect(() => {
+  const loadOverview = () => {
     api.getSchedule().then(setSchedule).catch(console.error);
     api.getTodayWorkout()
       .then((r) => setTodayPlan({ label: r.label, isTrainingDay: r.isTrainingDay, exercises: r.exercises }))
@@ -37,6 +38,14 @@ export function Workout() {
     api.getLogs(todayISO())
       .then((r) => setLogs(r.logs))
       .catch(console.error);
+    // Alle geloggten Tage — für "abgeschlossen"-Markierung im Wochenplan
+    api.getAllLogs()
+      .then((r) => setDoneDates(new Set(r.logs.map((l) => l.date))))
+      .catch(console.error);
+  };
+
+  useEffect(() => {
+    loadOverview();
   }, []);
 
   // Deload-Woche erkennen (erster Log = Planstart, Zyklus aus CFG.MESO)
@@ -47,6 +56,16 @@ export function Workout() {
     const weekInCycle = (Math.floor(days / 7) % CFG.MESO.weeks) + 1;
     return weekInCycle === CFG.MESO.deloadWeek;
   }, [logs]);
+
+  // Heutiges Training abgeschlossen? = alle geplanten Sätze (nicht gestrichener Übungen) geloggt
+  const todayDone = useMemo(() => {
+    if (!todayPlan?.isTrainingDay || logs.length === 0 || todayPlan.exercises.length === 0) return false;
+    const logged = new Set(logs.map((l) => `${l.exercise_id}#${l.set_index}`));
+    return todayPlan.exercises.every((e) => {
+      for (let i = 1; i <= e.default_sets; i++) if (!logged.has(`${e.id}#${i}`)) return false;
+      return true;
+    });
+  }, [todayPlan, logs]);
 
   // Kommende Trainingstage (nächste 14 Tage, inkl. Verschiebungen)
   const upcoming = useMemo(() => {
@@ -78,7 +97,15 @@ export function Workout() {
 
   // Session-Seite für ein Datum (heute) — volle Ansicht statt Tab-Inhalt
   if (sessionDate) {
-    return <WorkoutSession date={sessionDate} onExit={() => setSessionDate(null)} />;
+    return (
+      <WorkoutSession
+        date={sessionDate}
+        onExit={() => {
+          setSessionDate(null);
+          loadOverview(); // frisch geloggte Sätze -> "abgeschlossen"-Markierung aktualisieren
+        }}
+      />
+    );
   }
 
   return (
@@ -101,6 +128,7 @@ export function Workout() {
       {schedule && (
         <WeekStrip
           schedule={schedule}
+          doneDates={doneDates}
           onStartToday={() => setSessionDate(todayISO())}
           onSelectDay={(d) => setOpenDate(d)}
         />
@@ -112,13 +140,16 @@ export function Workout() {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow">Heute</p>
-              <h2 className="font-semibold">{todayPlan.label || 'Training'}</h2>
+              <h2 className="flex flex-wrap items-center gap-2 font-semibold">
+                {todayPlan.label || 'Training'}
+                {todayDone && <span className="badge badge-success badge-sm">✓ Abgeschlossen</span>}
+              </h2>
               <p className="text-xs text-base-content/60">
                 {todayPlan.exercises.length} Übungen · Zeit, Energie und Muskelkater gibst du in der Session an
               </p>
             </div>
             <button className="btn btn-3d btn-primary shrink-0" onClick={() => setSessionDate(todayISO())}>
-              Training starten →
+              {todayDone ? 'Training ansehen →' : 'Training starten →'}
             </button>
           </div>
           <div className="mt-3 flex gap-2">
@@ -153,6 +184,7 @@ export function Workout() {
       {upcoming.length > 0 && (
         <UpcomingPlan
           upcoming={upcoming.slice(0, 7)}
+          doneDates={doneDates}
           openDate={openDate}
           onOpenDate={setOpenDate}
           onMoved={() => api.getSchedule().then(setSchedule).catch(console.error)}

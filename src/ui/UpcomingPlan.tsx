@@ -226,11 +226,13 @@ export function UpcomingPlan({
   onMoved,
   openDate: openDateProp,
   onOpenDate,
+  doneDates,
 }: {
   upcoming: { date: string; label: string }[];
   onMoved: () => void;
   openDate?: string | null;
   onOpenDate?: (d: string | null) => void;
+  doneDates?: ReadonlySet<string>;
 }) {
   const [openDateState, setOpenDateState] = useState<string | null>(null);
   const openDate = openDateProp !== undefined ? openDateProp : openDateState;
@@ -277,10 +279,17 @@ export function UpcomingPlan({
                   aria-expanded={open}
                   onClick={() => setOpenDate(open ? null : u.date)}
                 >
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-label="Trainingstag" />
+                  {doneDates?.has(u.date) ? (
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-success text-[10px] font-bold text-success-content" aria-label="Training abgeschlossen">
+                      ✓
+                    </span>
+                  ) : (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-label="Trainingstag" />
+                  )}
                   <span className="min-w-0">
                     <strong>{dayTitle(u.date)}</strong>
                     <span className="ml-1.5 text-xs text-base-content/60">{u.label}</span>
+                    {doneDates?.has(u.date) && <span className="ml-1.5 badge badge-success badge-xs">erledigt</span>}
                   </span>
                   <span className="ml-auto text-xs text-base-content/50">{open ? '▲' : '▼'}</span>
                 </button>

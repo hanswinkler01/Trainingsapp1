@@ -17,10 +17,12 @@ function isoOf(d: Date): string {
 
 export function WeekStrip({
   schedule,
+  doneDates,
   onSelectDay,
   onStartToday,
 }: {
   schedule: ScheduleInfo;
+  doneDates?: ReadonlySet<string>;
   onSelectDay: (date: string) => void;
   onStartToday: () => void;
 }) {
@@ -37,7 +39,7 @@ export function WeekStrip({
     const ov = schedule.overrides.find((o) => o.date === iso);
     const eff = ov ? ov.weekday : wd;
     const isTraining = eff >= 0 && trainingWds.has(eff);
-    return { iso, wd, dayNum: d.getDate(), isTraining, label: isTraining ? schedule.planLabels?.[eff] ?? '' : '', isToday: iso === today };
+    return { iso, wd, dayNum: d.getDate(), isTraining, isDone: doneDates?.has(iso) ?? false, label: isTraining ? schedule.planLabels?.[eff] ?? '' : '', isToday: iso === today };
   });
 
   return (
@@ -50,12 +52,18 @@ export function WeekStrip({
             className={`flex flex-col items-center rounded-lg border px-1 py-2 text-center ${
               c.isToday ? 'border-primary bg-primary/10' : 'border-base-300 bg-base-200 hover:bg-base-300'
             }`}
-            title={c.isTraining ? `${c.iso} · ${c.label}` : `${c.iso} · Ruhetag`}
+            title={c.isDone ? `${c.iso} · abgeschlossen` : c.isTraining ? `${c.iso} · ${c.label}` : `${c.iso} · Ruhetag`}
             onClick={() => (c.isToday && c.isTraining ? onStartToday() : c.isTraining ? onSelectDay(c.iso) : undefined)}
           >
             <span className="text-[10px] uppercase tracking-wider text-base-content/50">{WD_SHORT[c.wd]}</span>
             <span className={`text-sm font-semibold ${c.isToday ? 'text-primary' : ''}`}>{c.dayNum}</span>
-            <span className={`mt-1 h-1.5 w-1.5 rounded-full ${c.isTraining ? 'bg-primary' : 'bg-base-content/20'}`} aria-label={c.isTraining ? 'Trainingstag' : 'Ruhetag'} />
+            {c.isDone ? (
+              <span className="mt-1 flex h-4 w-4 items-center justify-center rounded-full bg-success text-[10px] font-bold text-success-content" aria-label="Training abgeschlossen">
+                ✓
+              </span>
+            ) : (
+              <span className={`mt-1 h-1.5 w-1.5 rounded-full ${c.isTraining ? 'bg-primary' : 'bg-base-content/20'}`} aria-label={c.isTraining ? 'Trainingstag' : 'Ruhetag'} />
+            )}
             <span className="mt-0.5 w-full truncate text-[9px] text-base-content/50">{c.isTraining ? c.label : ''}</span>
           </button>
         ))}
