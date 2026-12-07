@@ -4,6 +4,7 @@ import { CFG } from '../../shared/config';
 import { adjustWorkout, parseRepsRange, progressionStepKg, recommendNextSet } from '../../shared/algorithm.js';
 import { IconCheck, IconDumbbell } from './icons';
 import { ExerciseDetailsPanel } from './ExerciseDetails';
+import { ExercisePicker, ExerciseTile } from './ExercisePicker';
 
 /**
  * WorkoutSession — eigene Seite für ein konkretes Training (Datum als Prop).
@@ -23,14 +24,6 @@ interface SetInput {
   reps: string;
   rir: string;
 }
-
-const EQUIPMENT_LABELS: Record<string, string> = {
-  barbell: 'Langhantel',
-  dumbbell: 'Kurzhanteln',
-  machine: 'Maschine',
-  cable: 'Kabelzug',
-  bodyweight: 'Körpergewicht',
-};
 
 /** Zeit-Übung? target_reps endet auf 's' (z. B. '30-60s') → Sekunden statt Wdh, RIR = null. */
 export const isTimedExercise = (ex: { target_reps: string }) => /s\s*$/.test(String(ex.target_reps ?? ''));
@@ -368,7 +361,8 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
             key={ex.id}
             className={`card border p-4 ${ex.dropped ? 'border-base-300 bg-base-100 opacity-50' : 'border-base-300 bg-base-100 shadow-card'}`}
           >
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-3">
+              <ExerciseTile muscleGroup={ex.muscle_group} />
               <div className={`min-w-0 flex-1 ${ex.dropped ? 'line-through' : ''}`}>
                 <p className="text-[10px] uppercase tracking-wider text-base-content/50">{ex.muscle_group}</p>
                 <h2 className="font-semibold">{ex.name}</h2>
@@ -425,24 +419,6 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                 </button>
               </div>
             </div>
-            {swapFor === ex.id && (
-              <div className="mt-3 rounded-lg border border-base-300 bg-base-200 p-3">
-                <p className="mb-2 text-xs text-base-content/60">Alternativübung wählen (gleiche Muskelgruppe, dein Equipment):</p>
-                {altsLoading && <p className="text-xs text-base-content/50">lade…</p>}
-                {!altsLoading && alts.length === 0 && <p className="text-xs text-base-content/50">Keine Alternativen verfügbar.</p>}
-                <ul className="space-y-1">
-                  {alts.map((a) => (
-                    <li key={a.id}>
-                      <button className="btn btn-outline btn-sm w-full justify-start gap-2 font-normal" onClick={() => void doSwap(ex.id, a.id)}>
-                        <span>{a.name}</span>
-                        <span className="badge badge-soft badge-xs font-mono">{EQUIPMENT_LABELS[a.equipment] ?? a.equipment}</span>
-                        {a.category === 'compound' && <span className="badge badge-soft badge-xs">Grundübung</span>}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {ex.note && <p className="mt-1 text-xs text-warning">{ex.note}</p>}
 
             {!ex.dropped && (
@@ -532,6 +508,17 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
             ))}
           </ul>
         </section>
+      )}
+
+      {/* Übungswechsel als Bottom-Sheet (Suche + Filter, Auswahl sofort übernommen) */}
+      {swapFor && (
+        <ExercisePicker
+          title="Alternativübung wählen"
+          items={alts}
+          loading={altsLoading}
+          onSelect={(a) => void doSwap(swapFor, a.id)}
+          onClose={() => setSwapFor(null)}
+        />
       )}
 
       {/* Pausen-Timer — startet automatisch nach jedem abgehakten Satz */}

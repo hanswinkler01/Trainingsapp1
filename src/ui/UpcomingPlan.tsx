@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, todayISO, type DropRow, type ExerciseRow, type SwapRow, type WorkoutEntry } from '../api';
 import { ExerciseDetailsPanel } from './ExerciseDetails';
+import { EQUIPMENT_LABELS, ExercisePicker, ExerciseTile, MUSCLE_LABELS } from './ExercisePicker';
 
 /**
  * UpcomingPlan — Vorschau der bevorstehenden Trainingstage im Workout-Bereich.
@@ -12,23 +13,6 @@ import { ExerciseDetailsPanel } from './ExerciseDetails';
  * hier auf ein anderes Datum verschoben werden (Woche vorplanen).
  * Am Trainingstag selbst greifen dann nur noch die Check-in-Slider.
  */
-
-const EQUIPMENT_LABELS: Record<string, string> = {
-  barbell: 'Langhantel',
-  dumbbell: 'Kurzhanteln',
-  machine: 'Maschine',
-  cable: 'Kabelzug',
-  bodyweight: 'Körpergewicht',
-};
-
-const MUSCLE_LABELS: Record<string, string> = {
-  chest: 'Brust',
-  back: 'Rücken',
-  legs: 'Beine',
-  shoulders: 'Schultern',
-  arms: 'Arme',
-  core: 'Rumpf',
-};
 
 interface DayPlanData {
   date: string;
@@ -141,17 +125,20 @@ function DayPlan({ date }: { date: string }) {
           const swapToMe = plan.swaps.find((s) => s.to_exercise === ex.id);
           return (
             <li key={ex.id}>
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-base-200 px-2.5 py-1.5 text-sm">
-                <span className="min-w-0">
+              <div className="flex items-center gap-2.5 rounded-lg bg-base-200 px-2.5 py-1.5 text-sm">
+                <ExerciseTile muscleGroup={ex.muscle_group} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[10px] uppercase tracking-wider text-base-content/50">
+                    {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group}
+                  </span>
                   <span className="block truncate font-medium">{ex.name}</span>
                   {swapToMe && (
                     <span className="badge badge-soft badge-primary badge-xs mt-0.5 max-w-full truncate" title={`Statt ${swapToMe.from_name}`}>
                       ⇄ statt {swapToMe.from_name}
                     </span>
                   )}
-                  <span className="text-[11px] text-base-content/50">
-                    {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group} · {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.default_sets}×
-                    {ex.target_reps}
+                  <span className="block text-[11px] text-base-content/50">
+                    {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.default_sets}×{ex.target_reps}
                   </span>
                   <ExerciseDetailsPanel exerciseId={ex.id} />
                 </span>
@@ -180,26 +167,19 @@ function DayPlan({ date }: { date: string }) {
                   </button>
                 </span>
               </div>
-              {swapFor === ex.id && (
-                <div className="mt-1 rounded-lg border border-base-300 bg-base-100 p-2">
-                  {loading && <p className="text-xs text-base-content/50">lade Alternativen…</p>}
-                  {!loading && alts.length === 0 && <p className="text-xs text-base-content/50">Keine Alternativen verfügbar.</p>}
-                  <ul className="space-y-1">
-                    {alts.map((a) => (
-                      <li key={a.id}>
-                        <button className="btn btn-outline btn-xs w-full justify-start gap-2 font-normal" onClick={() => void doSwap(ex.id, a.id)}>
-                          <span>{a.name}</span>
-                          <span className="badge badge-soft badge-xs font-mono">{EQUIPMENT_LABELS[a.equipment] ?? a.equipment}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </li>
           );
         })}
       </ul>
+      {swapFor && (
+        <ExercisePicker
+          title="Alternativübung wählen"
+          items={alts}
+          loading={loading}
+          onSelect={(a) => void doSwap(swapFor, a.id)}
+          onClose={() => setSwapFor(null)}
+        />
+      )}
       {plan.exercises.length > 10 && (
         <button className="btn btn-ghost btn-xs px-0" onClick={() => setShowAll((v) => !v)}>
           {showAll ? 'weniger anzeigen' : `alle ${plan.exercises.length} Übungen anzeigen`}
