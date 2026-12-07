@@ -1,4 +1,4 @@
-interface IconProps {
+export interface IconProps {
   size?: number;
   className?: string;
 }
@@ -91,5 +91,119 @@ export const IconMeal = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="9" />
     <circle cx="12" cy="12" r="4" />
+  </Svg>
+);
+
+export const IconInfo = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5" />
+    <path d="M12 7.5v.5" />
+  </Svg>
+);
+
+export const IconGear = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </Svg>
+);
+
+export const IconMinus = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 12h14" />
+  </Svg>
+);
+
+export const IconPlus = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+);
+
+export const IconPlay = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M7 4.5v15l13-7.5z" />
+  </Svg>
+);
+
+export const IconPause = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="6.5" y="5" width="4" height="14" rx="1.2" />
+    <rect x="13.5" y="5" width="4" height="14" rx="1.2" />
+  </Svg>
+);
+
+export const IconClock = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 9.5V13l2.5 2" />
+    <path d="M9.5 2.5h5" />
+  </Svg>
+);
+
+export const IconChevronDown = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Svg>
+);
+
+export const IconX = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Svg>
+);
+
+export const IconSwap = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m17 3 4 4-4 4" />
+    <path d="M21 7H8" />
+    <path d="m7 21-4-4 4-4" />
+    <path d="M3 17h13" />
+  </Svg>
+);
+
+export const IconUndo = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+  </Svg>
+);
+
+/** Kettlebell — steht für das Arbeitsgewicht (kg). */
+export const IconWeight = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 7a3 3 0 0 1 6 0" />
+    <path d="M8 7h8" />
+    <circle cx="12" cy="15" r="6" />
+  </Svg>
+);
+
+/** Gym-Gerät: Gewichtsturm + Hebel + Sitz. */
+export const IconMachine = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="14.5" y="3" width="6" height="10" rx="1.5" />
+    <path d="M14.5 7.5H9l-3.5 6" />
+    <path d="M3.5 20v-3.5h6V20" />
+    <path d="M2 20h20" />
+  </Svg>
+);
+
+/** Kabelzug: Umlenkrolle oben + Griff. */
+export const IconCable = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="4.5" r="2" />
+    <path d="M12 6.5V13" />
+    <path d="M8 21v-4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4" />
+  </Svg>
+);
+
+/** Körpergewicht: Person. */
+export const IconBodyweight = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="4.5" r="2.2" />
+    <path d="M12 7.5V14" />
+    <path d="m6.5 10 5.5-1.8L17.5 10" />
+    <path d="m8.5 20 1.3-5h4.4l1.3 5" />
   </Svg>
 );

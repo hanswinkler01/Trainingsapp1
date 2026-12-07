@@ -1,0 +1,36 @@
+/* ─────────────────────────────────────────────────────────────
+   Corporate Design „MCI Dark + Glow" — Theme-Tokens (Theme „mci-glow").
+   Import in src/index.css vor den Tailwind-Layern:
+     @import './design-mci/tokens.css';
+     @import './design-mci/components.css';
+
+   DaisyUI schreibt die Theme-Farben als oklch-Kanäle (--p: …), daher nutzen
+   die Komponenten in components.css oklch(var(--p)) als volle Farbe.
+
+   Palette (gemessen an mcisolutions.de, 60-30-10):
+   60 % Basis:  Nacht #0E0E10 (bg) · Karte #17171B · Linie #3A3A44
+   30 % Text:   #F0F0F0
+   10 % Primär: Orange #FF6B00 (Hover #FF8A3D) — Akzent für alle Interaktion
+   Glow:        radialer Orange-Hintergrund + weiche Orange-Schatten
+   ───────────────────────────────────────────────────────────── */
+
+[data-theme='mci-glow'] {
+  color-scheme: dark;
+  /* Glow-Stärken — als eigene Vars, damit Komponenten sie wiederverwenden */
+  --glow-strong: color-mix(in srgb, oklch(var(--p)) 34%, transparent);
+  --glow-mid: color-mix(in srgb, oklch(var(--p)) 20%, transparent);
+  --glow-soft: color-mix(in srgb, oklch(var(--p)) 12%, transparent);
+  --glow-shadow: 0 0 26px color-mix(in srgb, oklch(var(--p)) 24%, transparent);
+  --glow-shadow-sm: 0 0 14px color-mix(in srgb, oklch(var(--p)) 35%, transparent);
+  --glow-text: 0 0 22px color-mix(in srgb, oklch(var(--p)) 55%, transparent);
+}
+
+/* Dynamischer Hintergrund: radialer Orange-Glow oben rechts (wie Vorbild),
+   zwei dezentere Stufen links/unten — fixed, damit er beim Scrollen steht. */
+[data-theme='mci-glow'] body {
+  background-image:
+    radial-gradient(420px 300px at 88% -4%, var(--glow-strong), transparent 65%),
+    radial-gradient(360px 280px at -10% 30%, color-mix(in srgb, oklch(var(--p)) 8%, transparent), transparent 60%),
+    radial-gradient(460px 340px at 110% 82%, var(--glow-mid), transparent 62%);
+  background-attachment: fixed;
+}

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, todayISO, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
 import { CFG } from '../../shared/config';
-import { IconDumbbell } from './icons';
 import { UpcomingPlan } from './UpcomingPlan';
 import { WeekStrip } from './WeekStrip';
 import { WorkoutSession } from './WorkoutSession';
@@ -24,6 +23,7 @@ export function Workout() {
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
   const [todayPlan, setTodayPlan] = useState<{ label: string; isTrainingDay: boolean; exercises: WorkoutEntry[] } | null>(null);
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
+  const [allLogs, setAllLogs] = useState<WorkoutLogRow[]>([]);
   const [doneDates, setDoneDates] = useState<ReadonlySet<string>>(new Set());
   const [sessionDate, setSessionDate] = useState<string | null>(null);
   const [openDate, setOpenDate] = useState<string | null>(null);
@@ -38,9 +38,12 @@ export function Workout() {
     api.getLogs(todayISO())
       .then((r) => setLogs(r.logs))
       .catch(console.error);
-    // Alle geloggten Tage — für "abgeschlossen"-Markierung im Wochenplan
+    // Alle geloggten Tage — für "abgeschlossen"-Markierung + Fortschritt
     api.getAllLogs()
-      .then((r) => setDoneDates(new Set(r.logs.map((l) => l.date))))
+      .then((r) => {
+        setAllLogs(r.logs);
+        setDoneDates(new Set(r.logs.map((l) => l.date)));
+      })
       .catch(console.error);
   };
 
@@ -56,6 +59,35 @@ export function Workout() {
     const weekInCycle = (Math.floor(days / 7) % CFG.MESO.weeks) + 1;
     return weekInCycle === CFG.MESO.deloadWeek;
   }, [logs]);
+
+  // Fortschritt diese Woche (Mo–So): geplante vs. erledigte Trainingstage, Sätze, bewegtes Gewicht
+  const weekStats = useMemo(() => {
+    if (!schedule) return null;
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const weekStart = iso(monday);
+    const weekEnd = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6));
+    const trainingWds = new Set(schedule.days.map((d) => d.weekday));
+    const plannedDays: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      const dateIso = iso(d);
+      const wd = (d.getDay() + 6) % 7;
+      const ov = schedule.overrides.find((o) => o.date === dateIso);
+      const eff = ov ? ov.weekday : wd;
+      if (eff >= 0 && trainingWds.has(eff)) plannedDays.push(dateIso);
+    }
+    const weekLogs = allLogs.filter((l) => l.date >= weekStart && l.date <= weekEnd);
+    return {
+      planned: plannedDays.length,
+      done: plannedDays.filter((d) => doneDates.has(d)).length,
+      sets: weekLogs.length,
+      volumeKg: weekLogs.reduce((s, l) => s + l.weight_kg * l.reps, 0),
+      total: doneDates.size,
+    };
+  }, [schedule, allLogs, doneDates]);
 
   // Heutiges Training abgeschlossen? = alle geplanten Sätze (nicht gestrichener Übungen) geloggt
   const todayDone = useMemo(() => {
@@ -111,10 +143,8 @@ export function Workout() {
   return (
     <div className="space-y-4">
       <header>
-        <p className="eyebrow">Training</p>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <IconDumbbell size={22} /> Workout
-        </h1>
+        <p className="eyebrow">Trainingsplan</p>
+        <h1 className="text-2xl font-bold">Individuell auf dich abgestimmt</h1>
       </header>
 
       {/* Chips wie in MCI: Deload / Ort */}
@@ -132,6 +162,41 @@ export function Workout() {
           onStartToday={() => setSessionDate(todayISO())}
           onSelectDay={(d) => setOpenDate(d)}
         />
+      )}
+
+      {/* Trainingsprogress diese Woche (Motivation) */}
+      {weekStats && (
+        <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+          <h2 className="font-semibold">Dein Fortschritt</h2>
+          <div className="mt-2 flex items-center justify-between text-sm">
+            <span className="text-base-content/70">Diese Woche</span>
+            <strong className="font-mono">
+              {weekStats.done} / {weekStats.planned} Trainings
+            </strong>
+          </div>
+          <progress
+            className="progress progress-primary mt-1 w-full"
+            value={weekStats.done}
+            max={Math.max(1, weekStats.planned)}
+            aria-label="Fortschritt diese Woche"
+          />
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div>
+              <p className="font-mono text-lg font-bold">{weekStats.sets}</p>
+              <p className="text-[11px] text-base-content/50">Sätze diese Woche</p>
+            </div>
+            <div>
+              <p className="font-mono text-lg font-bold">
+                {weekStats.volumeKg >= 1000 ? `${(weekStats.volumeKg / 1000).toFixed(1)} t` : `${Math.round(weekStats.volumeKg)} kg`}
+              </p>
+              <p className="text-[11px] text-base-content/50">bewegt (Σ kg × Wdh)</p>
+            </div>
+            <div>
+              <p className="font-mono text-lg font-bold">{weekStats.total}</p>
+              <p className="text-[11px] text-base-content/50">Trainings gesamt</p>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Heutiges Training starten → eigene Session-Seite */}
