@@ -209,14 +209,35 @@ function DayPlan({ date }: { date: string }) {
   );
 }
 
+const WD_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+function dayTitle(date: string): string {
+  const t = todayISO();
+  const diffDays = Math.round((new Date(date).getTime() - new Date(t).getTime()) / 86_400_000);
+  const wd = WD_SHORT[(new Date(date).getDay() + 6) % 7];
+  if (diffDays === 0) return `Heute · ${wd}`;
+  if (diffDays === 1) return `Morgen · ${wd}`;
+  if (diffDays === 2) return `Übermorgen · ${wd}`;
+  return `${wd} · ${date.slice(8)}.${date.slice(5, 7)}.`;
+}
+
 export function UpcomingPlan({
   upcoming,
   onMoved,
+  openDate: openDateProp,
+  onOpenDate,
 }: {
   upcoming: { date: string; label: string }[];
   onMoved: () => void;
+  openDate?: string | null;
+  onOpenDate?: (d: string | null) => void;
 }) {
-  const [openDate, setOpenDate] = useState<string | null>(null);
+  const [openDateState, setOpenDateState] = useState<string | null>(null);
+  const openDate = openDateProp !== undefined ? openDateProp : openDateState;
+  const setOpenDate = (d: string | null) => {
+    setOpenDateState(d);
+    onOpenDate?.(d);
+  };
   const [moveFor, setMoveFor] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState('');
   const [moving, setMoving] = useState(false);
@@ -252,12 +273,16 @@ export function UpcomingPlan({
             <li key={u.date}>
               <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <button
-                  className="flex-1 text-left text-sm hover:bg-base-200"
+                  className="flex flex-1 items-center gap-2 text-left text-sm hover:bg-base-200"
                   aria-expanded={open}
                   onClick={() => setOpenDate(open ? null : u.date)}
                 >
-                  <strong>{u.date}</strong> · {u.label}
-                  <span className="ml-1 text-xs text-base-content/50">{open ? '▲' : '▼'}</span>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-label="Trainingstag" />
+                  <span className="min-w-0">
+                    <strong>{dayTitle(u.date)}</strong>
+                    <span className="ml-1.5 text-xs text-base-content/60">{u.label}</span>
+                  </span>
+                  <span className="ml-auto text-xs text-base-content/50">{open ? '▲' : '▼'}</span>
                 </button>
                 <button
                   className="btn btn-ghost btn-xs"
