@@ -1,22 +1,31 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-05 · Branch `feat/app-core` · 85 Tests grün · Build grün
+Stand: 2026-12-08 · Branch `feat/app-core` · 137 Tests grün (12 Dateien) · Typecheck + Build grün
 
 ## Projekt
-- Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, localStorage-Persistenz `traningsapp:v1`)
-- Dev-Server: `npm run dev` → http://localhost:5180 (Port 5173 war belegt)
+- Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, localStorage-Persistenz `traningsapp:v1`, PWA mit `public/sw.js`)
+- Dev-Server: `npx vite --port 5199` (5173 belegt) mit Proxy `/api` → 3001; API: `node server/index.ts` — Details siehe **AGENTS.md**
 - Altes Repo: `/Users/hanswinkler/Documents/GitHub/Trainingsapp` → GitHub `hanswinkler01/Trainings-app` (Pages live: https://hanswinkler01.github.io/Trainings-app/), dort JSON-Export-Button gepatcht
+
+## Betrieb, Auth & Deploy → siehe AGENTS.md (maßgeblich, Stand 2026-12-06)
+- **AGENTS.md im Repo-Root ist maßgeblich für Betrieb**: GitHub nur per SSH-Key (kein Passwort, GitHub-App-Connector read-only 403), Remote `git@github.com:hanswinkler01/Trainingsapp1.git`, Deploy per rsync auf `deploy@138.199.228.145` → https://fitness.einfach-vorgekocht.de (Caddy → Container `fitness-app:3000`), Single-Login via `APP_PASSWORD` (identisch mit Mealprep-Passwort), DaisyUI-Theme-Quirk (oklch-Override in `src/index.css`), Dev-Port 5199.
+- AGENTS.md ist auf `feat/app-core` committed (`53a4b7c`) und damit aktiv.
 
 ## Was gebaut wurde (aus MCI re-engineered)
 1. Onboarding (Ziel/Erfahrung/Rhythmus/Zeit/Equipment/Schmerzstellen) → regelbasierter Plan-Generator (Split, Equipment-Filter, Pain-Filter)
 2. Workout-Tracking mit Satz-Logging (kg×Wdh×RIR), Streaks, Kalender, Stats, Tonnage
-3. Adaptiver Algorithmus (`adaptation.ts`) + selbstlernender Coach (`learning.ts`: Least-Squares-Trend, Plateau→Variation/Deload, personalisierte Ziel-Wdh) — Tab „Coach"
-4. Live-Reactivity: Satz abgehakt → Zeile grün + 90s-Pausen-Timer + sofortige Empfehlung (+2,5 kg bei Ziel-Wdh & RIR≥2, sonst halten); Pre-Workout-Check-in (Zeit 15–90, Energie 1–5) passt Liste live (≤30 Min → nur 3 Grundübungen/compound, Energie≤2 → −1 Satz); Ernährungs-Tab mit Live-Ring (rot bei Zielüberschreitung)
-5. Backup Export/Import JSON + Legacy-Import des alten `training_data`-Formats (Umlaut-/Prefix-Matching)
-6. PWA fürs Handy (manifest, sw.js, Icons 192/512/maskable/apple-touch, MCI-Look)
-7. Deploy-Struktur vorbereitet, NICHT deployt: Dockerfile+nginx+docker-compose, CI-Workflow, Deploy-Workflow nur `workflow_dispatch` (Secrets DEPLOY_HOST/USER/PATH/SSH_KEY fehlen noch)
+3. Adaptiver Algorithmus (`adaptation.ts`) + selbstlernender Coach (`learning.ts`: Least-Squares-Trend über Gesamtverlauf, Plateau→Variation/Deload, personalisierte Ziel-Wdh) — Tab „Coach"
+4. **Live-Reactivity** (Commit `c873ed7`, Tests `tests/live.test.ts`) — alles ohne Neuladen, reiner React-State:
+   - Satz abgehakt → Zeile grün + 90s-Pausen-Timer (Karte über Bottom-Nav, überspringbar) + sofortige Empfehlung fürs nächste Training: alle Sätze Ziel-Wdh UND RIR ≥ 2 → **+2,5 kg**, sonst halten (`nextWeightSuggestion`, `PROGRESSION_STEP_KG = 2.5` in `adaptation.ts`; UI `Today.tsx`)
+   - Pre-Workout-Check-in (Zeit 15–90 Min, Energie 1–5) mit Live-Vorschau: **≤ 30 Min → nur max. 3 Grundübungen (compound)**, **Energie ≤ 2 → −1 Satz pro Übung (min. 1)** (`adjustDayForCheckin` in `readiness.ts`)
+   - Ernährungs-Tab: Mahlzeit wird sofort vom Tagesziel abgezogen (`remainingGoals`/`isOverGoal` in `nutrition.ts`), Fortschrittsring wird **rot bei Überschreitung** (`Nutrition.tsx`)
+5. **Zentrale Fitness-Engine** `src/domain/fitnessEngine.ts` (Commit `e7f6872`, 27 Tests in `tests/fitnessEngine.test.ts`): ALLE Rechenregeln als reine Funktionen, Schwellenwerte zentral in `CFG` oben (RIR-Bänder je Level, Gewichtsschritte je Equipment, Beine ×2, Epley ≤ 12 Wdh, 6-Wochen-Meso mit Deload Woche 6, Mifflin/Katch-McArdle + PAL, Protein g/kg je Ziel, Fett min. 20 %, Gewichtstrend per Least Squares, Check-in ±150 kcal). **Achtung: noch nicht vom UI importiert** — UI nutzt weiter `adaptation`/`readiness`/`nutrition`; Engine ist das Refactor-Ziel.
+6. Backup Export/Import JSON + Legacy-Import des alten `training_data`-Formats (Umlaut-/Prefix-Matching)
+7. PWA fürs Handy (manifest, sw.js, Icons 192/512/maskable/apple-touch, MCI-Look); **SW-Cache-Version wird bei UI-Änderungen hochgezählt** (aktuell `traningsapp-v18` in `public/sw.js`)
+8. Drag & Drop der Übungs-Reihenfolge (Maus + Touch), pro Datum in `workout_order` persistiert
+9. Express+SQLite-Server (`server/`, `node:sqlite`) mit Auth, Docker-Deploy-Struktur
 
-## Datenquellen (alle öffentlich/erklärt, ADR 001)
+## Datenquellen (alle öffentlich/erklärt, ADR 001 `docs/adr/001-datenquellen-algorithmus.md`)
 - mcisolutions.de Landingpage + Apple-Reviews-RSS + faq.mcisolutions.de (Pain Points, Tonnage-Definition)
 - SisuLift 111.572 Sätze (Progression: Bank +4 %/8 Wo, Beine +7–10 %; Schritte 2,5 kg Langhantel / 1 kg KH)
 - OpenPowerlifting (public domain) → Kraftstandards ×KG; `scripts/fetch-openpowerlifting.sh` + `analyze_opl.py` → `public/opl-percentiles.json` (noch NICHT ausgeführt), Perzentil-Anzeige P50/P75/P90 im Fortschritt vorbereitet
@@ -24,11 +33,21 @@ Stand: 2026-12-05 · Branch `feat/app-core` · 85 Tests grün · Build grün
 - Eigene alte App: `training_data_2026-12-04.json` (5 Sessions April 2026, importiert & getestet)
 
 ## Design
-- MCI-Theme `mci` (Default): Montserrat, BG #0E0E10, Text #F0F0F0, Akzent Lila #8B5CF6 — gemessen an mcisolutions.de; umschaltbar mit h2-light/dark/contrast (Corporate Design H. v2 in `design-v2/`)
+- Theme `mci` (Default, in `index.html`): „MCI Dark + Glow" (`design-mci/`, Variante B) — Montserrat, dunkler Grund, Glow-Akzente; SW-Cache v18. `design-v2/` (Corporate Design H. v2 „Koralle“) ist noch im Repo, aber nicht aktiv.
+
+## Konventionen für Agents
+- Commits: Conventional Commits auf Deutsch, immer mit Footer `Generated by Mistral Vibe.` + `Co-Authored-By: Mistral Vibe <vibe@mistral.ai>`.
+- Vor jedem Commit: `npx vitest run` + `npm run typecheck` grün. `tsconfig.app.tsbuildinfo` ist getrackt und wird mitgecommitted.
+- Unfertiges Design-WIP nicht in Feature-Commits mischen.
+- ESLint ist nicht konfiguriert (v9 ohne eslint.config).
+
+## Gotchas
+- **API error 520 (Cloudflare, mistral.ai)**: transienter Origin-Fehler, nicht prompt-bedingt. Vorgehen: retry; zuerst `git log` prüfen, ob die Arbeit bereits committed ist (war z. B. bei `c873ed7` der Fall, obwohl die Session mit 520 abbrach).
+- mcisolutions.de lieferte am 05.12. zeitweise ebenfalls 520 — nur Info.
+- Satz-Zeile darf nicht umbrechen (RIR muss in den Kasten passen); Gewichtsfeld leer statt „0“, keine Spinner-Pfeile.
 
 ## Offen / nächste Schritte
 - OPL-Perzentile ausführen: `scripts/fetch-openpowerlifting.sh`
-- Deploy: Secrets in GitHub setzen, dann `workflow_dispatch` im deploy.yml
-- Push lokal: Remote ist `git@github.com:hanswinkler01/Trainings-app.git`, Terminal hat keine GH-Credentials (HTTPS: „Device not configured", SSH-Key nicht freigegeben) → Upload via Web-UI oder gh login
+- `fitnessEngine.ts` in die UI verdrahten (ersetzt `adaptation`/`readiness`/`nutrition`-Logik schrittweise)
+- Deploy: siehe AGENTS.md (rsync auf VPS, `docker compose up -d --build`)
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)
-- mcisolutions.de lieferte am 05.12. zeitweise API error 520 (Site down) — nur Info
