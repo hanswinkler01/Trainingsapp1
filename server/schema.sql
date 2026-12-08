@@ -152,3 +152,15 @@ CREATE TABLE IF NOT EXISTS weight_logs (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (user_id, date)
 );
+
+-- 12) Übungs-Reihenfolge pro konkretem Datum (Drag & Drop in der Vorschau) —
+--     überschreibt für dieses Datum die Reihenfolge aus plan_exercises.position.
+--     Sessionübergreifend gespeichert; ohne Einträge gilt weiterhin plan_exercises.position.
+CREATE TABLE IF NOT EXISTS workout_order (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL,                    -- ISO yyyy-mm-dd
+  exercise_id TEXT NOT NULL REFERENCES exercises(id),
+  position    INTEGER NOT NULL,                -- 0-basiert, Lücken erlaubt
+  PRIMARY KEY (user_id, date, exercise_id)
+);
+CREATE INDEX IF NOT EXISTS idx_workout_order_user ON workout_order(user_id, date);

@@ -411,3 +411,21 @@ export function pickExercisesForDay(exercises, split, dayIndex = 0) {
   }
   return chosen;
 }
+
+/**
+ * Wendet eine gespeicherte Drag&Drop-Reihenfolge (workout_order: [{exercise_id, position}])
+ * auf eine Übungsliste an. IDs ohne Eintrag behalten ihre bisherige relative Reihenfolge
+ * und wandern ans Ende. Array.prototype.sort ist stabil -> Fallback-Reihenfolge bleibt.
+ */
+export function applyStoredOrder(items, orderRows) {
+  if (!Array.isArray(orderRows) || orderRows.length === 0) return items;
+  const posOf = new Map(orderRows.map((r) => [String(r.exercise_id), r.position]));
+  return [...items].sort((a, b) => {
+    const pa = posOf.get(String(a.id));
+    const pb = posOf.get(String(b.id));
+    if (pa != null && pb != null) return pa - pb;
+    if (pa != null) return -1;
+    if (pb != null) return 1;
+    return 0;
+  });
+}

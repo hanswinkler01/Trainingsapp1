@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getDb } from '../db.ts';
-import { todayRecommendation, lastSetsForExercise } from '../../shared/algorithm.js';
+import { todayRecommendation, lastSetsForExercise, applyStoredOrder } from '../../shared/algorithm.js';
 import { equipmentFilter, selectedEquipment } from './equipment.ts';
 import { todayISO } from './weight.ts';
 import { ensurePlan } from '../plan.ts';
@@ -22,6 +22,8 @@ const wdOf = (date: string): number => (new Date(date + 'T12:00:00').getDay() + 
  * DELETE /api/workouts/swaps/:date/:from      — Tausch aufheben
  * POST   /api/workouts/drops                  — { date?, exercise } — Übung aus dem Tag entfernen
  * DELETE /api/workouts/drops/:date/:exercise  — Entfernung aufheben (wieder rein)
+ * POST   /api/workouts/reorder                — { date, order: exercise_id[] } — Drag&Drop-Reihenfolge
+ *                                               eines Tages speichern (workout_order, sessionübergreifend)
  */
 
 export const workoutsRouter = Router();
@@ -161,7 +163,13 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
       }
     }
   }
-  return { date, label, isTrainingDay, exercises: result, swaps, drops };
+  // Drag&Drop-Reihenfolge für dieses Datum (workout_order) — ohne Einträge bleibt
+  // die Reihenfolge aus plan_exercises.position (bzw. Swap-Position) bestehen
+  const orderRows = db
+    .prepare('SELECT exercise_id, position FROM workout_order WHERE user_id = ? AND date = ? ORDER BY position')
+    .all(userId, date) as { exercise_id: string; position: number }[];
+  const ordered = applyStoredOrder(result as { id: string }[], orderRows) as unknown[];
+  return { date, label, isTrainingDay, exercises: ordered, swaps, drops };
 }
 
 workoutsRouter.get('/today', (req, res) => {
@@ -302,6 +310,38 @@ workoutsRouter.delete('/drops/:date/:exercise', (req, res) => {
     exercise,
   );
   res.json({ drops: dropsFor(db, req.userId as number, date as string) });
+});
+
+// --- Übungs-Reihenfolge pro Datum ändern (Drag & Drop) — sessionübergreifend in workout_order ---
+
+workoutsRouter.post('/reorder', (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const date = typeof b.date === 'string' && DATE_RE.test(b.date) ? b.date : todayISO();
+  const raw = Array.isArray(b.order) ? b.order.map((x) => String(x)) : [];
+  const order = [...new Set(raw)]; // Duplikate verwerfen
+  if (order.length === 0) {
+    res.status(400).json({ error: 'order fehlt (Liste von exercise_ids)' });
+    return;
+  }
+  const db = getDb();
+  const exists = db.prepare('SELECT id FROM exercises WHERE id = ?');
+  for (const id of order) {
+    if (!exists.get(id)) {
+      res.status(400).json({ error: `Unbekannte exercise_id: ${id}` });
+      return;
+    }
+  }
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM workout_order WHERE user_id = ? AND date = ?').run(req.userId as number, date);
+    const ins = db.prepare('INSERT INTO workout_order (user_id, date, exercise_id, position) VALUES (?, ?, ?, ?)');
+    order.forEach((id, i) => ins.run(req.userId as number, date, id, i));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  res.json(dayPlan(db, req.userId as number, date));
 });
 
 workoutsRouter.delete('/swaps/:date/:from', (req, res) => {

@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react';
 import { api, todayISO, type DropRow, type ExerciseRow, type SwapRow, type WorkoutEntry } from '../api';
 import { ExerciseDetailsPanel } from './ExerciseDetails';
 import { EQUIPMENT_LABELS, ExercisePicker, ExerciseTile, MUSCLE_LABELS } from './ExercisePicker';
+import { SortableList } from './SortableList';
 
 /**
  * UpcomingPlan — Vorschau der bevorstehenden Trainingstage im Workout-Bereich.
  *
  * Pro Tag aufklappbar: zeigt die geplanten Übungen (Equipment-gefiltert, inkl.
  * gespeicherter Tauschs/Entfernungen). Übungen können schon im Voraus getauscht
- * (⇄ → Alternativen) oder ganz aus dem Tag entfernt werden (✕, serverseitig pro
- * Datum gespeichert, ↺ holt sie zurück). Außerdem kann der Trainingstag direkt
- * hier auf ein anderes Datum verschoben werden (Woche vorplanen).
+ * (⇄ → Alternativen), per Drag & Drop umsortiert (⠿ Griff, Maus + Touch —
+ * wird pro Datum in workout_order gespeichert) oder ganz aus dem Tag entfernt
+ * werden (✕, serverseitig pro Datum gespeichert, ↺ holt sie zurück). Außerdem
+ * kann der Trainingstag direkt hier auf ein anderes Datum verschoben werden.
  * Am Trainingstag selbst greifen dann nur noch die Check-in-Slider.
  */
 
@@ -28,11 +30,35 @@ function DayPlan({ date }: { date: string }) {
   const [loading, setLoading] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [showDrops, setShowDrops] = useState(false);
+  // lokale Reihenfolge (Drag&Drop) — wird aus dem Server-Plan synchronisiert
+  const [items, setItems] = useState<WorkoutEntry[] | null>(null);
 
   const load = () => api.getDayPlan(date).then(setPlan).catch(console.error);
   useEffect(() => {
     load();
   }, [date]);
+  useEffect(() => {
+    if (plan) setItems(plan.exercises);
+  }, [plan]);
+
+  // Drag&Drop: live umsortieren (sichtbare Liste + Rest bleibt hinten dran)
+  const base = items ?? plan?.exercises ?? [];
+  const handleReorder = (nextShown: WorkoutEntry[]) => {
+    const rest = base.filter((e) => !nextShown.some((n) => n.id === e.id));
+    setItems([...nextShown, ...rest]);
+  };
+  // Drag&Drop: beim Loslassen sessionübergreifend speichern (workout_order in der DB)
+  const handleReorderEnd = async (nextShown: WorkoutEntry[]) => {
+    const rest = base.filter((e) => !nextShown.some((n) => n.id === e.id));
+    const order = [...nextShown, ...rest].map((e) => e.id);
+    try {
+      const r = await api.reorderDay(date, order);
+      setPlan(r); // serverseitig neu sortierten Plan übernehmen
+    } catch (err) {
+      console.error(err);
+      if (plan) setItems(plan.exercises); // Rollback auf Server-Stand
+    }
+  };
 
   const openSwap = async (exId: string) => {
     if (swapFor === exId) {
@@ -92,7 +118,7 @@ function DayPlan({ date }: { date: string }) {
 
   if (!plan) return <p className="px-3 py-2 text-xs text-base-content/50">lade…</p>;
 
-  const shown = showAll ? plan.exercises : plan.exercises.slice(0, 10);
+  const shown = showAll ? base : base.slice(0, 10);
 
   return (
     <div className="space-y-1 px-3 pb-3">
@@ -120,57 +146,60 @@ function DayPlan({ date }: { date: string }) {
           ))}
         </ul>
       )}
-      <ul className="space-y-1">
-        {shown.map((ex) => {
+      <SortableList
+        items={shown}
+        getKey={(ex) => ex.id}
+        onReorder={handleReorder}
+        onReorderEnd={(next) => void handleReorderEnd(next)}
+        className="space-y-1"
+        renderItem={(ex, dragging) => {
           const swapToMe = plan.swaps.find((s) => s.to_exercise === ex.id);
           return (
-            <li key={ex.id}>
-              <div className="flex items-center gap-2.5 rounded-lg bg-base-200 px-2.5 py-1.5 text-sm">
-                <ExerciseTile muscleGroup={ex.muscle_group} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] uppercase tracking-wider text-base-content/50">
-                    {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group}
-                  </span>
-                  <span className="block truncate font-medium">{ex.name}</span>
-                  {swapToMe && (
-                    <span className="badge badge-soft badge-primary badge-xs mt-0.5 max-w-full truncate" title={`Statt ${swapToMe.from_name}`}>
-                      ⇄ statt {swapToMe.from_name}
-                    </span>
-                  )}
-                  <span className="block text-[11px] text-base-content/50">
-                    {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.default_sets}×{ex.target_reps}
-                  </span>
-                  <ExerciseDetailsPanel exerciseId={ex.id} />
+            <div className={`flex items-center gap-2.5 rounded-lg bg-base-200 px-2.5 py-1.5 text-sm ${dragging ? 'ring-1 ring-primary' : ''}`}>
+              <ExerciseTile muscleGroup={ex.muscle_group} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[10px] uppercase tracking-wider text-base-content/50">
+                  {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group}
                 </span>
-                <span className="flex shrink-0 items-center gap-1">
-                  {swapToMe ? (
-                    <button className="btn btn-ghost btn-xs text-primary" aria-label="Tausch aufheben" title="Tausch aufheben (Originalübung wiederherstellen)" onClick={() => void doUnswap(swapToMe.from_exercise)}>
-                      ↺
-                    </button>
-                  ) : (
-                    <button
-                      className="btn btn-ghost btn-xs"
-                      aria-label={`${ex.name} tauschen`}
-                      title="Alternativübung wählen"
-                      onClick={() => void openSwap(ex.id)}
-                    >
-                      ⇄
-                    </button>
-                  )}
-                  <button
-                    className="btn btn-ghost btn-xs text-error"
-                    aria-label={`${ex.name} aus dem Training entfernen`}
-                    title="Aus diesem Trainingstag entfernen (bleibt in der Datenbank)"
-                    onClick={() => void doDrop(ex.id)}
-                  >
-                    ✕
+                <span className="block truncate font-medium">{ex.name}</span>
+                {swapToMe && (
+                  <span className="badge badge-soft badge-primary badge-xs mt-0.5 max-w-full truncate" title={`Statt ${swapToMe.from_name}`}>
+                    ⇄ statt {swapToMe.from_name}
+                  </span>
+                )}
+                <span className="block text-[11px] text-base-content/50">
+                  {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.default_sets}×{ex.target_reps}
+                </span>
+                <ExerciseDetailsPanel exerciseId={ex.id} />
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                {swapToMe ? (
+                  <button className="btn btn-ghost btn-xs text-primary" aria-label="Tausch aufheben" title="Tausch aufheben (Originalübung wiederherstellen)" onClick={() => void doUnswap(swapToMe.from_exercise)}>
+                    ↺
                   </button>
-                </span>
-              </div>
-            </li>
+                ) : (
+                  <button
+                    className="btn btn-ghost btn-xs"
+                    aria-label={`${ex.name} tauschen`}
+                    title="Alternativübung wählen"
+                    onClick={() => void openSwap(ex.id)}
+                  >
+                    ⇄
+                  </button>
+                )}
+                <button
+                  className="btn btn-ghost btn-xs text-error"
+                  aria-label={`${ex.name} aus dem Training entfernen`}
+                  title="Aus diesem Trainingstag entfernen (bleibt in der Datenbank)"
+                  onClick={() => void doDrop(ex.id)}
+                >
+                  ✕
+                </button>
+              </span>
+            </div>
           );
-        })}
-      </ul>
+        }}
+      />
       {swapFor && (
         <ExercisePicker
           title="Alternativübung wählen"
@@ -244,8 +273,8 @@ export function UpcomingPlan({
     <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
       <h2 className="font-semibold">Bevorstehende Trainings</h2>
       <p className="mt-0.5 text-xs text-base-content/60">
-        Woche vorplanen: Trainingstage verschieben, Übungen tauschen oder entfernen — am Trainingstag selbst nur noch Zeit,
-        Energie und Muskelkater einstellen.
+        Woche vorplanen: Trainingstage verschieben, Übungen tauschen/entfernen oder per Drag &amp; Drop (⠿) umsortieren —
+        am Trainingstag selbst nur noch Zeit, Energie und Muskelkater einstellen.
       </p>
       <ul className="mt-2 divide-y divide-base-300 rounded-lg border border-base-300">
         {upcoming.map((u) => {

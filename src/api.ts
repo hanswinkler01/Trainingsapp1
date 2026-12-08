@@ -245,6 +245,12 @@ export const api = {
     req<{ date: string; label: string; isTrainingDay: boolean; exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[] }>(
       `/api/workouts/day/${date}`,
     ),
+  /** Drag&Drop-Reihenfolge eines Tages speichern — Antwort ist der neu sortierte Tagesplan. */
+  reorderDay: (date: string, order: string[]) =>
+    req<{ date: string; label: string; isTrainingDay: boolean; exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[] }>(
+      '/api/workouts/reorder',
+      { method: 'POST', body: JSON.stringify({ date, order }) },
+    ),
   getSwaps: (date?: string) => req<{ swaps: SwapRow[] }>(`/api/workouts/swaps${date ? `?date=${date}` : ''}`),
   swapExercise: (from: string, to: string, date?: string) =>
     req<{ swaps: SwapRow[] }>('/api/workouts/swaps', {
