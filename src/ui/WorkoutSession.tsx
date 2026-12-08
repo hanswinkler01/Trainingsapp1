@@ -442,7 +442,7 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                   return (
                     <li
                       key={key}
-                      className={`flex items-center gap-2 rounded-lg border px-2 py-2 transition-colors ${
+                      className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border px-2 py-2 transition-colors ${
                         isDone ? 'border-success bg-success/15' : 'border-base-300 bg-base-200'
                       }`}
                     >
@@ -461,7 +461,7 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                           inputMode="decimal"
                           step="0.5"
                           min={0}
-                          className="input input-sm field-3d w-20 no-spinner"
+                          className="input input-sm field-3d w-16 min-w-0 no-spinner"
                           value={input.weight}
                           disabled={isDone}
                           onChange={(e) => setInput(ex.id, setIndex, { weight: e.target.value })}
@@ -474,7 +474,7 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                           inputMode="numeric"
                           min={0}
                           step={timed ? 5 : 1}
-                          className="input input-sm field-3d w-16 no-spinner"
+                          className="input input-sm field-3d w-14 min-w-0 no-spinner"
                           value={input.reps}
                           disabled={isDone}
                           onChange={(e) => setInput(ex.id, setIndex, { reps: e.target.value })}
@@ -489,7 +489,7 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                             min={0}
                             max={5}
                             step={1}
-                            className="input input-sm field-3d w-14 no-spinner"
+                            className="input input-sm field-3d w-12 min-w-0 no-spinner"
                             value={input.rir}
                             disabled={isDone}
                             onChange={(e) => setInput(ex.id, setIndex, { rir: e.target.value })}
@@ -535,9 +535,9 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
 
       {/* Pausen-Timer — startet automatisch nach jedem abgehakten Satz */}
       {rest > 0 && (
-        <div className="fixed bottom-20 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-full border border-primary bg-base-100 px-4 py-2 shadow-card">
+        <div className="fixed inset-x-3 bottom-32 z-10 flex items-center justify-between gap-3 rounded-2xl border border-primary/60 bg-base-100 px-4 py-3 shadow-card">
           <span className="font-mono text-sm">Pause {restLabel}</span>
-          <button className="btn btn-primary btn-sm" onClick={() => setRest(0)}>
+          <button className="btn btn-primary btn-sm rounded-full" onClick={() => setRest(0)}>
             Überspringen
           </button>
         </div>
