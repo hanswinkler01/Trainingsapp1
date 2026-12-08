@@ -1,0 +1,58 @@
+# Project Memory — Traningsapp
+
+Persistentes Gedächtnis für Agent-Sessions. Zuletzt aktualisiert: 2026-12-08.
+Änderungen an Produktregeln bitte hier UND im Code (Tests) spiegeln.
+
+## 1. Projekt & Repo
+
+- Pfad: `/Users/hanswinkler/.t3/projects/traningsapp` (T3-Code-Projekt)
+- Re-Engineering des App-Kerns von mcisolutions.de (MCI – Personal Training AI): personalisierte Trainingspläne, Workout-Tracking, Streaks, adaptiver Algorithmus — lokale Web-App + API-Server.
+- Branch: `feat/app-core` (aktuelle Arbeit), `main` = PR-Base.
+- Wichtige Commits: `c873ed7` Live-Reactivity, `e7f6872` zentrale Fitness-Engine, `4a48bb5` SW-Cache v18, `2f42324` Drag&Drop Übungs-Reihenfolge, `eb7ab6f` MCI Dark + Glow Design.
+
+## 2. Stack & Architektur
+
+- Vite 5 + React 18 + TypeScript (strict), Tailwind 3 + DaisyUI 4, Vitest 2. PWA (`public/sw.js`, Cache-Name `traningsapp-v18`).
+- Express-Server (`server/`, SQLite via `node:sqlite`, DB `fitness.db`) mit Multi-User-Login (E-Mail+Passwort, bcrypt, JWT-Bearer 30 Tage, Rate-Limit, helmet, CORS-Allowlist). Alle Daten strikt per `user_id` getrennt, `ON DELETE CASCADE` bei Account-Löschung. `JWT_SECRET` in Produktion Pflicht (`.env.example`). `npm run server` → http://localhost:3001, Vite proxyt `/api`.
+- `shared/` (algorithm.js, config.ts, exercises.ts) wird zwischen Server und Client geteilt.
+- Domain-Driven: `src/domain/` = reine Funktionen (keine Seiteneffekte): `types, exercises, planGenerator, adaptation, readiness, nutrition, learning, stats, strength, storage, legacyImport, fitnessEngine`. State: `src/state/store.tsx` (Context + localStorage-Sync). UI: `src/ui/*` (Today, Workout, WorkoutSession, Nutrition, PlanView, CalendarView, Coach, Progress, Profile, Onboarding, Login, Settings, Datenschutz u.a.). Tests spiegeln Domain: `tests/*.test.ts` (112 Tests).
+- Befehle: `npm test` (vitest run), `npm run typecheck` (tsc -b --noEmit), `npm run build`, `npm run dev` (Port 5173).
+
+## 3. Produkt-Regeln (Live-Reactivity, Commit c873ed7)
+
+Alle Eingaben wirken sofort ohne Neuladen (reiner React-State):
+
+1. **Satz-Reaktion** (`src/domain/adaptation.ts` `nextWeightSuggestion`, UI `src/ui/Today.tsx`): Häkchen → Zeile grün (`bg-success/20`), 90-s-Pausen-Timer unten als Karte über der Bottom-Nav (`PAUSE_SECONDS = 90`, überspringbar). Empfehlung fürs nächste Training: ALLE Sätze mit Ziel-Wdh (oberes targetReps) UND RIR ≥ 2 → **+2,5 kg** (`PROGRESSION_STEP_KG`), sonst Gewicht halten.
+2. **Pre-Workout Check-in** (`src/domain/readiness.ts` `adjustDayForCheckin`, UI `Today.tsx` mit Live-Vorschau): Zeit-Slider 15–90 Min; **zeitMin ≤ 30 → nur Grundübungen (compound), max. 3**; **Energie ≤ 2 → pro Übung 1 Satz weniger (min. 1)**.
+3. **Ernährung** (`src/domain/nutrition.ts` `remainingGoals`/`isOverGoal`/`sumMeals`, UI `src/ui/Nutrition.tsx`): Mahlzeit wird sofort vom Tagesziel (kcal/Protein/Carbs/Fett) abgezogen; bei Überschreitung wird der Fortschrittsring **rot** (`stroke: var(--er)` statt `var(--p)`).
+
+## 4. Zentrale Engine (Commit e7f6872)
+
+- `src/domain/fitnessEngine.ts`: ALLE Rechenregeln als reine Funktionen, alle Schwellenwerte zentral in `CFG` ganz oben.
+- Highlights: RIR-Bänder je Erfahrungslevel (beginner 2–3, intermediate 2, advanced 1–2), letzter Satz −1 RIR; Gewichtsschritte je Equipment (Langhantel 2,5 kg, Kurzhantel 2 kg, Maschine/Kabel 1 kg, Beine ×2); Epley-e1RM (valide ≤ 12 Wdh); Mesozyklus 6 Wochen, Woche 6 Deload (Sätze ×0,6, +1 RIR); Ernährung Mifflin-St.Jeor / Katch-McArdle, PAL-Stufen, Defizit erst ab Mesozyklus 2 (15 %, max 500 kcal, Floor 1200), Protein g/kg je Ziel, Fett min. 20 %, Gewichtstrend per Least Squares, Check-in ±150 kcal bei Kursabweichung.
+- **Achtung:** `fitnessEngine.ts` wird aktuell noch von keinem UI-Code importiert — UI nutzt `adaptation`/`readiness`/`nutrition`. Engine ist das Refactor-Ziel (Regeln dort konsolidieren).
+
+## 5. Design & PWA
+
+- Aktives Theme: eigenes Corporate Design **„MCI Dark + Glow"** (`design-mci/`, Variante B), als DaisyUI-Theme registriert (Array-Form). `design-v2/` (H. v2 „Koralle“) existiert noch, ist aber nicht das aktive Theme.
+- SW-Cache-Version in `public/sw.js` (`traningsapp-v18`) bei jeder UI-Änderung hochzählen (Commits `chore: SW-Cache vX -> vY`).
+- Drag & Drop der Übungs-Reihenfolge (Maus + Touch) in der Workout-Vorschau, pro Datum in `workout_order` persistiert.
+
+## 6. Daten & Algorithmus-Grundlagen
+
+- ADR `docs/adr/001-datenquellen-algorithmus.md`: Kalibrierung an SisuLift (111.572 Sätze), OpenPowerlifting-Standards, Schoenfeld 10–20 Sätze/Muskel/Woche, Epley. Keine personenbezogenen Fremddaten.
+- Selbstlernender Coach (`src/domain/learning.ts`): Trend über GESAMTEN Verlauf per Least-Squares, Klassifikation improving/plateau/regressing (ab 3 Sessions), Plateau → Variation oder Deload (−10 %).
+- Legacy-Import (`src/domain/legacyImport.ts`): Umlaut-Normalisierung + Prefix-Match (z. B. Klimmzüge → pullup).
+
+## 7. Arbeits-Konventionen
+
+- Commits: Conventional Commits auf Deutsch, immer mit Footer `Generated by Mistral Vibe.` + `Co-Authored-By: Mistral Vibe <vibe@mistral.ai>` (heredoc).
+- `tsconfig.app.tsbuildinfo` ist im Repo getrackt und wird mitgecommitted.
+- Vor Commit: `npm test` + `npm run typecheck` müssen grün sein.
+- Unfertiges Design-WIP nicht in Feature-Commits mischen (siehe Commit `5010fbc`/`b63a800`).
+
+## 8. Gotchas
+
+- **API-Fehler 520 (Cloudflare, mistral.ai)**: transienter Origin-Fehler, NICHT prompt-bedingt. Vorgehen: kurz retry; zuerst `git log` prüfen, ob die Arbeit schon committed ist (war bei c873ed7 der Fall).
+- Satz-Zeile darf nicht umbrechen (RIR muss in den Kasten passen) — siehe Fix `ca3c635`.
+- Gewichtsfeld leer statt „0“, keine Spinner-Pfeile in Satz-Eingaben (`a06b2ac`).
