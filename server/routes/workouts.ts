@@ -179,11 +179,19 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
     }
   }
   // Drag&Drop-Reihenfolge für dieses Datum (workout_order) — ohne Einträge bleibt
-  // die Reihenfolge aus plan_exercises.position (bzw. Swap-Position) bestehen
+  // die Reihenfolge aus plan_exercises.position (bzw. Swap-Position) bestehen.
+  // Tausch-Ziel (to) erbt dabei die gespeicherte Position der Original-Uebung (from),
+  // damit eine Alternativuebung am gleichen Platz bleibt und nicht ans Ende rutscht.
   const orderRows = db
     .prepare('SELECT exercise_id, position FROM workout_order WHERE user_id = ? AND date = ? ORDER BY position')
     .all(userId, date) as { exercise_id: string; position: number }[];
-  const ordered = applyStoredOrder(result as { id: string }[], orderRows) as unknown[];
+  const swapPos = orderRows.map((r) => {
+    const s = swaps.find((sw) => sw.from_exercise === r.exercise_id);
+    return s && !orderRows.some((o) => o.exercise_id === s.to_exercise)
+      ? { exercise_id: s.to_exercise, position: r.position }
+      : r;
+  });
+  const ordered = applyStoredOrder(result as { id: string }[], swapPos) as unknown[];
   return { date, label, isTrainingDay, exercises: ordered, swaps, drops };
 }
 
@@ -288,6 +296,14 @@ workoutsRouter.post('/swaps', (req, res) => {
     `INSERT OR REPLACE INTO workout_swaps (user_id, date, from_exercise, to_exercise, created_at)
      VALUES (?, ?, ?, ?, datetime('now'))`,
   ).run(req.userId as number, date, from, to);
+  // Drag&Drop-Position mitnehmen: Tausch-Ziel (to) erbt den Platz der Original-Uebung (from)
+  db.prepare('DELETE FROM workout_order WHERE user_id = ? AND date = ? AND exercise_id = ?').run(req.userId as number, date, to);
+  db.prepare('UPDATE workout_order SET exercise_id = ? WHERE user_id = ? AND date = ? AND exercise_id = ?').run(
+    to,
+    req.userId as number,
+    date,
+    from,
+  );
   res.status(201).json({ swaps: swapsFor(db, req.userId as number, date) });
 });
 
@@ -366,10 +382,20 @@ workoutsRouter.delete('/swaps/:date/:from', (req, res) => {
     return;
   }
   const db = getDb();
-  db.prepare('DELETE FROM workout_swaps WHERE user_id = ? AND date = ? AND from_exercise = ?').run(
-    req.userId as number,
-    date,
-    from,
-  );
-  res.json({ swaps: swapsFor(db, req.userId as number, date as string) });
+  const userId = req.userId as number;
+  const sw = db.prepare('SELECT to_exercise FROM workout_swaps WHERE user_id = ? AND date = ? AND from_exercise = ?').get(userId, date, from) as
+    | { to_exercise: string }
+    | undefined;
+  db.prepare('DELETE FROM workout_swaps WHERE user_id = ? AND date = ? AND from_exercise = ?').run(userId, date, from);
+  // Unswap: Original-Uebung (from) erbt den Platz zurueck, den das Tausch-Ziel (to) hatte
+  if (sw) {
+    db.prepare('DELETE FROM workout_order WHERE user_id = ? AND date = ? AND exercise_id = ?').run(userId, date, from);
+    db.prepare('UPDATE workout_order SET exercise_id = ? WHERE user_id = ? AND date = ? AND exercise_id = ?').run(
+      from,
+      userId,
+      date,
+      sw.to_exercise,
+    );
+  }
+  res.json({ swaps: swapsFor(db, userId, date as string) });
 });
