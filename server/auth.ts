@@ -77,21 +77,16 @@ export function isDeveloperEmail(email: string): boolean {
   return list.includes(email.toLowerCase());
 }
 
-/** Middleware: nur Developer (DEVELOPER_EMAIL) — z. B. für den DB-Backup-Download. */
+/** Middleware: nur Developer (DEVELOPER_EMAIL) — z. B. für den DB-Backup-Download.
+ *  Läuft hinter requireUser -> req.userId ist bereits gesetzt. */
 export function requireDeveloper(req: Request, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  let email = '';
-  try {
-    const userId = header?.startsWith('Bearer ') ? verifyToken(header.slice('Bearer '.length)) : null;
-    if (userId == null) throw new Error('no token');
-    // E-Mail zum Token nachschlagen
-    const row = getDb().prepare('SELECT email FROM users WHERE id = ?').get(userId) as { email: string } | undefined;
-    email = row?.email ?? '';
-  } catch {
+  const userId = req.userId;
+  if (userId == null) {
     res.status(401).json({ error: 'Nicht angemeldet' });
     return;
   }
-  if (!isDeveloperEmail(email)) {
+  const row = getDb().prepare('SELECT email FROM users WHERE id = ?').get(userId) as { email: string } | undefined;
+  if (!row || !isDeveloperEmail(row.email)) {
     res.status(403).json({ error: 'Nur für Entwicklerzugang freigeschaltet' });
     return;
   }

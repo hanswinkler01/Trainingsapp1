@@ -109,12 +109,11 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
 
-  // Pausen-Timer herunterzählen
+  // Pausen-Timer herunterzählen (ein Intervall, tickt nur solange rest > 0)
   useEffect(() => {
-    if (rest <= 0) return;
     const t = setInterval(() => setRest((r) => (r > 0 ? r - 1 : 0)), 1000);
     return () => clearInterval(t);
-  }, [rest > 0]);
+  }, []);
 
   // T13–T18: Live-Anpassung an den Check-in (jede Slider-Bewegung neu)
   const adjusted = useMemo(
@@ -231,11 +230,26 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     });
   };
 
-  // T2: Satz abhaken → in workout_logs speichern, Zeile wird grün, Pausen-Timer startet
+  // T2: Satz abhaken → in workout_logs speichern, Zeile wird grün, Pausen-Timer startet.
+  // Häkchen zurücknehmen löscht den Satz serverseitig (DELETE /logs/:id) — sonst bliebe
+  // der Log in der DB und würde Stats/Tonnage doppelt zählen.
   const toggleSet = async (ex: WorkoutEntry, setIndex: number, checked: boolean) => {
     const key = `${ex.id}#${setIndex}`;
-    setDone((prev) => ({ ...prev, [key]: checked }));
-    if (!checked) return;
+    if (!checked) {
+      const existing = logs.find((l) => l.exercise_id === ex.id && l.set_index === setIndex);
+      setDone((prev) => ({ ...prev, [key]: false }));
+      if (existing) {
+        try {
+          await api.deleteLog(existing.id);
+          setLogs((prev) => prev.filter((l) => l.id !== existing.id));
+        } catch (err) {
+          console.error(err);
+          setDone((prev) => ({ ...prev, [key]: true })); // Rollback
+        }
+      }
+      return;
+    }
+    setDone((prev) => ({ ...prev, [key]: true }));
     const input = inputFor(ex, setIndex);
     const timed = isTimedExercise(ex);
     // Strings parsen + clampen: Gewicht/Wdh nie negativ, RIR 0–5 — sonst schlägt das Server-Logging fehl

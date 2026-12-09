@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS exercises (
 );
 
 -- 3) Workout-Logs: ein Datensatz pro absolviertem Satz (pro User)
+--    UNIQUE (user_id, date, exercise_id, set_index): ein Satz = ein Datensatz,
+--    POST /api/workouts/logs ist damit ein Upsert (erneutes Loggen korrigiert den Satz).
 CREATE TABLE IF NOT EXISTS workout_logs (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -68,7 +70,8 @@ CREATE TABLE IF NOT EXISTS workout_logs (
   weight_kg   REAL NOT NULL DEFAULT 0,               -- 0 = Körpergewichtsübung
   reps        INTEGER NOT NULL,                      -- geschaffte Wiederholungen
   rir         INTEGER,                               -- Reps in Reserve (NULL = nicht erfasst)
-  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, date, exercise_id, set_index)
 );
 CREATE INDEX IF NOT EXISTS idx_workout_logs_date ON workout_logs(date);
 CREATE INDEX IF NOT EXISTS idx_workout_logs_exercise ON workout_logs(exercise_id);

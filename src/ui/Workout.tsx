@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, todayISO, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
 import { CFG } from '../../shared/config';
+import { adjustWorkout } from '../../shared/algorithm.js';
 import { UpcomingPlan } from './UpcomingPlan';
 import { WeekStrip } from './WeekStrip';
 import { WorkoutSession } from './WorkoutSession';
@@ -25,6 +26,7 @@ export function Workout() {
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
   const [allLogs, setAllLogs] = useState<WorkoutLogRow[]>([]);
   const [doneDates, setDoneDates] = useState<ReadonlySet<string>>(new Set());
+  const [totalTrained, setTotalTrained] = useState(0);
   const [sessionDate, setSessionDate] = useState<string | null>(null);
   const [openDate, setOpenDate] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState('');
@@ -39,10 +41,12 @@ export function Workout() {
       .then((r) => setLogs(r.logs))
       .catch(console.error);
     // Alle geloggten Tage — für "abgeschlossen"-Markierung + Fortschritt
+    // (totalDates = Gesamtzahl Trainingstage, unabhängig vom 200er-Limit der Log-Liste)
     api.getAllLogs()
       .then((r) => {
         setAllLogs(r.logs);
         setDoneDates(new Set(r.logs.map((l) => l.date)));
+        setTotalTrained(r.totalDates ?? new Set(r.logs.map((l) => l.date)).size);
       })
       .catch(console.error);
   };
@@ -85,16 +89,20 @@ export function Workout() {
       done: plannedDays.filter((d) => doneDates.has(d)).length,
       sets: weekLogs.length,
       volumeKg: weekLogs.reduce((s, l) => s + l.weight_kg * l.reps, 0),
-      total: doneDates.size,
+      total: totalTrained,
     };
-  }, [schedule, allLogs, doneDates]);
+  }, [schedule, allLogs, doneDates, totalTrained]);
 
-  // Heutiges Training abgeschlossen? = alle geplanten Sätze (nicht gestrichener Übungen) geloggt
+  // Heutiges Training abgeschlossen? = alle Sätze der nicht gestrichenen Übungen geloggt.
+  // Satzzahl/Empfehlung spiegelt dabei den Session-Default-Check-in (60 min, Energie 4,
+  // Muskelkater 1) — sonst würde ein per Check-in reduzierter Tag nie "abgeschlossen".
   const todayDone = useMemo(() => {
     if (!todayPlan?.isTrainingDay || logs.length === 0 || todayPlan.exercises.length === 0) return false;
     const logged = new Set(logs.map((l) => `${l.exercise_id}#${l.set_index}`));
-    return todayPlan.exercises.every((e) => {
-      for (let i = 1; i <= e.default_sets; i++) if (!logged.has(`${e.id}#${i}`)) return false;
+    const adjusted = adjustWorkout(todayPlan.exercises, 60, 4, 1).exercises as (WorkoutEntry & { sets: number; dropped: boolean })[];
+    return adjusted.every((e) => {
+      if (e.dropped) return true;
+      for (let i = 1; i <= e.sets; i++) if (!logged.has(`${e.id}#${i}`)) return false;
       return true;
     });
   }, [todayPlan, logs]);

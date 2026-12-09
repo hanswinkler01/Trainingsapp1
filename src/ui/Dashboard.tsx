@@ -8,6 +8,7 @@ import {
   type WorkoutLogRow,
   type ScheduleInfo,
 } from '../api';
+import { estimateExerciseMinutes } from '../../shared/algorithm.js';
 import { ProgressBar } from './ProgressBar';
 import { IconFlame, IconUser, IconDumbbell } from './icons';
 
@@ -53,18 +54,31 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
     api.getSchedule().then(setSchedule).catch(console.error);
   }, []);
 
-  // Streak: aufeinanderfolgende Trainingstage bis heute (gestern zählt, wenn heute noch nicht trainiert)
+  // Streak: aufeinanderfolgende GEPLANTE Trainingstage, die geloggt wurden.
+  // (Kalendertage würden bei 3–5 Trainingstagen/Woche immer bei 0–1 stehen.)
+  // Heute geplant aber noch nicht trainiert zählt nicht als Bruch — die Serie läuft.
   const streak = useMemo(() => {
-    const days = new Set(logs.map((l) => l.date));
-    const d = new Date();
-    if (!days.has(todayISO())) d.setDate(d.getDate() - 1);
+    if (!schedule) return 0;
+    const done = new Set(logs.map((l) => l.date));
+    const trainingWds = new Set(schedule.days.map((d) => d.weekday));
+    const planned = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dayIso = iso(d);
+      const wd = (d.getDay() + 6) % 7;
+      const ov = schedule.overrides.find((o) => o.date === dayIso);
+      const eff = ov ? ov.weekday : wd;
+      if (eff >= 0 && trainingWds.has(eff)) planned.add(dayIso);
+    }
     let s = 0;
-    while (days.has(iso(d))) {
-      s += 1;
-      d.setDate(d.getDate() - 1);
+    for (const p of [...planned].sort().reverse()) {
+      if (p === todayISO() && !done.has(p)) continue; // heute offen -> Serie nicht gebrochen
+      if (done.has(p)) s += 1;
+      else break;
     }
     return s;
-  }, [logs]);
+  }, [logs, schedule]);
 
   // Wochenstreifen Mo–So: Trainingstage markiert, heute geringt
   const week = useMemo(() => {
@@ -110,11 +124,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
   const todayWorkout = useMemo(() => {
     const groups = [...new Set(workout.slice(0, 6).map((e) => e.muscle_group))];
     const label = schedule?.today.isTrainingDay === false ? 'Ruhetag' : groups.length > 1 ? 'Ganzkörper' : (groups[0] ?? 'Training');
-    const minutes = workout.reduce((sum, ex) => {
-      const [lo, hi] = ex.target_reps.split('-').map(Number);
-      const reps = ((lo || 8) + (hi || 12)) / 2;
-      return sum + (ex.default_sets * reps * 3 + (ex.default_sets - 1) * 90) / 60;
-    }, 0);
+    const minutes = workout.reduce((sum, ex) => sum + estimateExerciseMinutes(ex, ex.default_sets), 0);
     const h = Math.floor(minutes / 60);
     const m = Math.round(minutes % 60);
     return {

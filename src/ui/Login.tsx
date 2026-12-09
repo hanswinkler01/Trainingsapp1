@@ -25,7 +25,7 @@ export function Login({ onSuccess, onShowDatenschutz }: { onSuccess: (u: User) =
         setError('Bitte bestätige, dass du die Datenschutzerklärung gelesen hast.');
         return;
       }
-      const d = mode === 'login' ? await api.login(email, password) : await api.register(name, email, password);
+      const d = mode === 'login' ? await api.login(email, password) : await api.register(name, email, password, consent);
       onSuccess(d.user);
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) setError('Zu viele Versuche — bitte in 15 Minuten erneut versuchen.');

@@ -145,6 +145,16 @@ export function migrate(database: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_nutrition_logs_user ON nutrition_logs(user_id, date);
     CREATE INDEX IF NOT EXISTS idx_weight_logs_user ON weight_logs(user_id, date);
   `);
+
+  // Doppelte Satz-Logs aus Altbestand entfernen (ältere Versionen hatten keine
+  // UNIQUE-Regel), dann eindeutigen Index anlegen — POST /logs ist damit ein Upsert.
+  database.exec(`
+    DELETE FROM workout_logs WHERE id NOT IN (
+      SELECT MIN(id) FROM workout_logs GROUP BY user_id, date, exercise_id, set_index
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_workout_logs_set_unique
+      ON workout_logs(user_id, date, exercise_id, set_index);
+  `);
 }
 
 /**

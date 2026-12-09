@@ -201,10 +201,10 @@ export function todayISO(): string {
 
 export const api = {
   // --- Auth (Multi-User, JWT) ---
-  register: (name: string, email: string, password: string) =>
+  register: (name: string, email: string, password: string, consent: boolean) =>
     req<{ token: string; user: User }>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify({ name, email, password, consent }),
     }).then((d) => {
       setToken(d.token);
       return d;
@@ -282,8 +282,11 @@ export const api = {
     }),
   logSet: (body: { date: string; exercise_id: string; set_index: number; weight_kg: number; reps: number; rir: number | null }) =>
     req<{ log: WorkoutLogRow }>('/api/workouts/logs', { method: 'POST', body: JSON.stringify(body) }),
+  /** Satz-Log löschen (Häkchen zurücknehmen) — Upsert macht POST idempotent, DELETE entfernt den Satz. */
+  deleteLog: (id: number) => req<{ ok: boolean }>(`/api/workouts/logs/${id}`, { method: 'DELETE' }),
   getLogs: (date: string) => req<{ logs: WorkoutLogRow[] }>(`/api/workouts/logs?date=${date}`),
-  getAllLogs: () => req<{ logs: WorkoutLogRow[] }>('/api/workouts/logs'),
+  /** Alle Logs (LIMIT 200, neueste zuerst) + totalDates = Gesamtzahl der Trainingstage. */
+  getAllLogs: () => req<{ logs: WorkoutLogRow[]; totalDates: number }>('/api/workouts/logs'),
   getNutritionSummary: (date: string) => req<NutritionSummary>(`/api/nutrition/summary?date=${date}`),
   addNutritionLog: (body: { date: string; meal: string; name: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number }) =>
     req<{ log: NutritionLogRow }>('/api/nutrition/logs', { method: 'POST', body: JSON.stringify(body) }),

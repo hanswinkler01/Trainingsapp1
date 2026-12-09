@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db.ts';
-import { todayRecommendation, lastSetsForExercise, applyStoredOrder } from '../../shared/algorithm.js';
+import { todayRecommendation, recommendForToday, lastSetsForExercise, applyStoredOrder } from '../../shared/algorithm.js';
+import { CFG } from '../../shared/config.ts';
 import { equipmentFilter, selectedEquipment } from './equipment.ts';
 import { todayISO } from './weight.ts';
 import { ensurePlan } from '../plan.ts';
@@ -15,8 +16,10 @@ const wdOf = (date: string): number => (new Date(date + 'T12:00:00').getDay() + 
  *                                               Equipment des Users, mit Gewichts-Empfehlung (T6)
  *                                               und angewendeten Übungs-Tauschs (swaps) — Vorschau kommender Trainings
  * GET    /api/workouts/recommendation/:exId   — Empfehlung für eine einzelne Übung
- * POST   /api/workouts/logs                   — einen absolvierten Satz speichern (T2)
- * GET    /api/workouts/logs?date=yyyy-mm-dd   — Sätze eines Tages (mit Übungsname)
+ * POST   /api/workouts/logs                   — einen absolvierten Satz speichern (T2, Upsert pro Satz)
+ * DELETE /api/workouts/logs/:id               — Satz-Log löschen (nur eigener)
+ * GET    /api/workouts/logs?date=yyyy-mm-dd   — Sätze eines Tages (mit Übungsname);
+ *                                               ohne date: letzte 200 + totalDates (COUNT DISTINCT date)
  * GET    /api/workouts/swaps?date=            — Übungs-Tauschs eines Tages
  * POST   /api/workouts/swaps                  — { date, from, to } — Übung an einem Tag tauschen
  * DELETE /api/workouts/swaps/:date/:from      — Tausch aufheben
@@ -135,8 +138,10 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
 
   const buildEntry = (ex: Record<string, unknown>, swappedFrom: string | null) => {
     const id = String(ex.id);
-    const rec = todayRecommendation(db, id, userId); // T6: Empfehlung aus letztem workout_logs-Eintrag des Users
+    // T6: Empfehlung aus dem letzten workout_logs-Eintrag des Users — lastSets einmal
+    // laden und direkt auswerten (todayRecommendation würde dieselbe Abfrage doppelt machen)
     const lastSets = lastSetsForExercise(db, id, userId);
+    const rec = recommendForToday(ex, lastSets);
     const last =
       lastSets.length > 0
         ? lastSets.reduce((a: { weight_kg: number }, b: { weight_kg: number }) => (b.weight_kg > a.weight_kg ? b : a))
@@ -230,20 +235,50 @@ workoutsRouter.post('/logs', (req, res) => {
     res.status(400).json({ error: 'Ungültige Daten (date/exercise_id/reps fehlen)' });
     return;
   }
+  if (!Number.isFinite(weightKg) || weightKg < 0 || !Number.isInteger(setIndex) || setIndex < 1) {
+    res.status(400).json({ error: 'weight_kg muss >= 0 und set_index eine ganze Zahl >= 1 sein' });
+    return;
+  }
+  if (rir != null && (!Number.isInteger(rir) || rir < 0 || rir > CFG.RIR.maxInput)) {
+    res.status(400).json({ error: `rir muss NULL oder eine ganze Zahl 0–${CFG.RIR.maxInput} sein` });
+    return;
+  }
   const db = getDb();
   const exists = db.prepare('SELECT id FROM exercises WHERE id = ?').get(exerciseId);
   if (!exists) {
     res.status(400).json({ error: 'Unbekannte exercise_id' });
     return;
   }
-  const info = db
-    .prepare(
-      `INSERT INTO workout_logs (user_id, date, exercise_id, set_index, weight_kg, reps, rir)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(req.userId as number, date, exerciseId, setIndex, weightKg, reps, rir);
-  const row = db.prepare('SELECT * FROM workout_logs WHERE id = ?').get(Number(info.lastInsertRowid));
+  // Upsert: (user_id, date, exercise_id, set_index) ist UNIQUE — erneutes Loggen
+  // desselben Satzes korrigiert den bestehenden Eintrag statt ein Duplikat anzulegen.
+  db.prepare(
+    `INSERT INTO workout_logs (user_id, date, exercise_id, set_index, weight_kg, reps, rir)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, date, exercise_id, set_index) DO UPDATE SET
+       weight_kg = excluded.weight_kg, reps = excluded.reps, rir = excluded.rir,
+       created_at = datetime('now')`,
+  ).run(req.userId as number, date, exerciseId, setIndex, weightKg, reps, rir);
+  const row = db
+    .prepare('SELECT * FROM workout_logs WHERE user_id = ? AND date = ? AND exercise_id = ? AND set_index = ?')
+    .get(req.userId as number, date, exerciseId, setIndex);
   res.status(201).json({ log: row });
+});
+
+// Satz-Log löschen (z. B. Häkchen in der App zurückgenommen) — nur eigene Logs
+workoutsRouter.delete('/logs/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    res.status(400).json({ error: 'ungültige id' });
+    return;
+  }
+  const info = getDb()
+    .prepare('DELETE FROM workout_logs WHERE id = ? AND user_id = ?')
+    .run(id, req.userId as number);
+  if (Number(info.changes) === 0) {
+    res.status(404).json({ error: 'Log nicht gefunden' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 workoutsRouter.get('/logs', (req, res) => {
@@ -266,7 +301,11 @@ workoutsRouter.get('/logs', (req, res) => {
            ORDER BY w.date DESC, w.created_at DESC, w.id DESC LIMIT 200`,
         )
         .all(userId);
-  res.json({ logs: rows });
+  // Gesamtzahl der Trainingstage (unabhängig vom LIMIT) — für "Trainings gesamt"
+  const { n: totalDates } = db
+    .prepare('SELECT COUNT(DISTINCT date) AS n FROM workout_logs WHERE user_id = ?')
+    .get(userId) as { n: number };
+  res.json({ logs: rows, totalDates });
 });
 
 // --- Übungs-Tausch (Alternativübung) an einem Tag ---

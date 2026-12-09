@@ -7,7 +7,8 @@ import { signToken, requireUser, isDeveloperEmail } from '../auth.ts';
 /**
  * server/routes/auth.ts — Auth-API (Struktur wie in der Meal-Prep-App).
  *
- *   POST   /api/auth/register   { name, email, password } -> { token, user }  (201)
+ *   POST   /api/auth/register   { name, email, password, consent: true } -> { token, user }  (201)
+ *                                  (consent Pflicht: Datenschutzerklärung bestätigt, DSGVO)
  *   POST   /api/auth/login      { email, password }      -> { token, user }
  *   GET    /api/auth/me                              -> { user }   (geschützt)
  *   PUT    /api/auth/me         { name? }            -> { user }   (geschützt)
@@ -44,23 +45,37 @@ function findUserByEmail(email: string): UserRow | undefined {
 
 authRouter.post('/register', async (req, res, next) => {
   try {
-    const { email, password, name } = (req.body ?? {}) as Record<string, unknown>;
+    const { email, password, name, consent } = (req.body ?? {}) as Record<string, unknown>;
     if (!email || !password || !name) {
       res.status(400).json({ error: 'name, email und password sind Pflichtfelder' });
+      return;
+    }
+    // DSGVO: Registrierung nur mit bestätigter Datenschutzerklärung (Checkbox im Frontend)
+    if (consent !== true) {
+      res.status(400).json({ error: 'consent fehlt — bitte Datenschutzerklärung bestätigen' });
       return;
     }
     if (typeof password !== 'string' || password.length < 8) {
       res.status(400).json({ error: 'Passwort muss mindestens 8 Zeichen haben' });
       return;
     }
-    if (findUserByEmail(String(email))) {
+    if (password.length > 72) {
+      res.status(400).json({ error: 'Passwort darf höchstens 72 Zeichen haben (bcrypt-Limit)' });
+      return;
+    }
+    const emailStr = String(email).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailStr)) {
+      res.status(400).json({ error: 'email ist keine gültige E-Mail-Adresse' });
+      return;
+    }
+    if (findUserByEmail(emailStr)) {
       res.status(409).json({ error: 'Diese E-Mail ist bereits registriert' });
       return;
     }
     const passwordHash = await bcrypt.hash(String(password), 10);
     const info = getDb()
       .prepare('INSERT INTO users (email, password_hash, name) VALUES (?, ?, ?)')
-      .run(String(email).toLowerCase(), passwordHash, String(name));
+      .run(emailStr.toLowerCase(), passwordHash, String(name).trim());
     const user = getDb().prepare('SELECT * FROM users WHERE id = ?').get(Number(info.lastInsertRowid)) as unknown as UserRow;
     // Legacy-Daten (Single-User-Altbestand) dem ersten User zuordnen + Defaults (Trainingstage, Equipment)
     assignLegacyData(getDb());
