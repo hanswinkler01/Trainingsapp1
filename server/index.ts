@@ -47,8 +47,10 @@ app.use(
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         // styleSrc ohne 'unsafe-inline': keine Inline-Styles/<style>-Tags mehr nötig —
-        // CSS kommt als Datei (Vite-Build), Fortschrittsbalken sind native <progress>-Elemente
-        styleSrc: ["'self'"],
+        // CSS kommt als Datei (Vite-Build), Fortschrittsbalken sind native <progress>-Elemente.
+        // fonts.googleapis.com erlauben (Schrift-Stylesheet in index.html)
+        styleSrc: ["'self'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:'],
         // Open Food Facts (Produktsuche im Ernährungs-Tab) erlauben — sonst blockiert CSP den fetch in prod
         connectSrc: ["'self'", 'https://world.openfoodfacts.org'],
