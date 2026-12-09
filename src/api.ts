@@ -150,9 +150,14 @@ export interface ScheduleOverride {
   date: string;
   weekday: number; // -1 = Ruhetag an diesem Datum
 }
+export interface ScheduleExtraDay {
+  date: string;
+  weekday: number; // zusätzlicher Split an diesem Datum („nicht geschafft" → Folgetag)
+}
 export interface ScheduleInfo {
   days: ScheduleDay[];
   overrides: ScheduleOverride[];
+  extraDays: ScheduleExtraDay[];
   planLabels: Record<number, string>; // Split-Label je Wochentag, z. B. {0: 'Push'}
   today: { date: string; weekday: number; isTrainingDay: boolean; label: string };
 }
@@ -288,5 +293,8 @@ export const api = {
     req<ScheduleInfo>('/api/schedule/days', { method: 'PUT', body: JSON.stringify({ weekdays }) }),
   moveTraining: (from: string, to: string) =>
     req<ScheduleInfo>('/api/schedule/move', { method: 'POST', body: JSON.stringify({ from, to }) }),
+  /** Tag „nicht geschafft": wird Ruhetag, sein Training landet zusätzlich am Folgetag. */
+  missedDay: (date: string) =>
+    req<ScheduleInfo>('/api/schedule/missed', { method: 'POST', body: JSON.stringify({ date }) }),
   deleteOverride: (date: string) => req<ScheduleInfo>(`/api/schedule/overrides/${date}`, { method: 'DELETE' }),
 };

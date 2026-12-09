@@ -81,19 +81,34 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
   let exercises: Record<string, unknown>[] = [];
   let label = '';
   if (isTrainingDay && effWd >= 0) {
-    // Plan des Wochentags (Split), live gegen das Equipment des Users gefiltert
-    const planRows = db
-      .prepare(
-        `SELECT e.*, p.position, p.label FROM plan_exercises p
-         JOIN exercises e ON e.id = p.exercise_id
-         WHERE p.user_id = ? AND p.weekday = ? ORDER BY p.position`,
-      )
-      .all(userId, effWd) as (Record<string, unknown> & { label: string })[];
-    if (planRows.length > 0) {
-      label = planRows[0]?.label ?? '';
-      const sel = selectedEquipment(db, userId);
-      exercises = planRows.filter((r) => sel.length === 0 || sel.includes(String(r.equipment)));
+    // Plan des Wochentags (Split), live gegen das Equipment des Users gefiltert.
+    // "Nicht geschafft" hängt weitere Splits als training_extra_days an das Datum
+    // (Zusammenlegung) — die kommen hinten dran, Position fortlaufend.
+    const sel = selectedEquipment(db, userId);
+    const effWds = [effWd];
+    const extras = db
+      .prepare('SELECT weekday FROM training_extra_days WHERE user_id = ? AND date = ? ORDER BY weekday')
+      .all(userId, date) as { weekday: number }[];
+    for (const e of extras) if (!effWds.includes(e.weekday)) effWds.push(e.weekday);
+    const labels: string[] = [];
+    let posOffset = 0;
+    for (const w of effWds) {
+      const planRows = db
+        .prepare(
+          `SELECT e.*, p.position, p.label FROM plan_exercises p
+           JOIN exercises e ON e.id = p.exercise_id
+           WHERE p.user_id = ? AND p.weekday = ? ORDER BY p.position`,
+        )
+        .all(userId, w) as (Record<string, unknown> & { label: string; position: number })[];
+      if (planRows.length === 0) continue;
+      if (planRows[0]?.label) labels.push(String(planRows[0].label));
+      for (const r of planRows) {
+        if (sel.length > 0 && !sel.includes(String(r.equipment))) continue;
+        exercises.push({ ...r, position: posOffset + Number(r.position) });
+      }
+      posOffset += planRows.length;
     }
+    label = labels.join(' + ');
   }
   if (!isTrainingDay) {
     label = 'Ruhetag';

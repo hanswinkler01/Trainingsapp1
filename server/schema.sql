@@ -164,3 +164,12 @@ CREATE TABLE IF NOT EXISTS workout_order (
   PRIMARY KEY (user_id, date, exercise_id)
 );
 CREATE INDEX IF NOT EXISTS idx_workout_order_user ON workout_order(user_id, date);
+
+-- 13) Zusätzliche Splits an einem Datum („Nicht geschafft" legt das Training auf den
+--     Folgetag — dort ggf. ZUSÄTZLICH zum ohnehin geplanten Training, nichts geht verloren)
+CREATE TABLE IF NOT EXISTS training_extra_days (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date    TEXT NOT NULL,                       -- ISO yyyy-mm-dd
+  weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  PRIMARY KEY (user_id, date, weekday)
+);

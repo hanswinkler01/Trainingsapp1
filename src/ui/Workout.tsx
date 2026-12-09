@@ -114,7 +114,15 @@ export function Workout() {
       const ov = schedule.overrides.find((o) => o.date === dayIso);
       const eff = ov ? ov.weekday : wd;
       if (eff >= 0 && trainingWds.has(eff)) {
-        out.push({ date: dayIso, label: schedule.planLabels?.[eff] ?? schedule.days.find((x) => x.weekday === eff)?.label ?? 'Training' });
+        // „Nicht geschafft"-Zusammenlegung: Extra-Splits am Datum ins Label hängen
+        const extras = (schedule.extraDays ?? []).filter((e) => e.date === dayIso);
+        const label = [
+          schedule.planLabels?.[eff] ?? schedule.days.find((x) => x.weekday === eff)?.label ?? 'Training',
+          ...extras.map((e) => schedule.planLabels?.[e.weekday] ?? ''),
+        ]
+          .filter(Boolean)
+          .join(' + ');
+        out.push({ date: dayIso, label });
       }
     }
     return out;
@@ -126,6 +134,41 @@ export function Workout() {
     const s = await api.moveTraining(from, to);
     setSchedule(s);
   };
+
+  // „Nicht geschafft": Tag wird Ruhetag, sein Split landet zusätzlich am Folgetag
+  const doMissed = async (date: string) => {
+    try {
+      const s = await api.missedDay(date);
+      setSchedule(s);
+      loadOverview();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Verpasste Trainingstage der letzten 7 Tage (kein Log, nicht schon Ruhetag) — heute exkl.
+  const missedCandidates = useMemo(() => {
+    if (!schedule) return [];
+    const trainingWds = new Set(schedule.days.map((d) => d.weekday));
+    const out: { date: string; label: string }[] = [];
+    for (let i = 1; i <= 7; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const dateIso = `${d.getFullYear()}-${mm}-${dd}`;
+      const wd = (d.getDay() + 6) % 7;
+      const ov = schedule.overrides.find((o) => o.date === dateIso);
+      const eff = ov ? ov.weekday : wd;
+      if (eff < 0 || !trainingWds.has(eff)) continue;
+      if (doneDates.has(dateIso)) continue;
+      out.push({
+        date: dateIso,
+        label: schedule.planLabels?.[eff] ?? schedule.days.find((x) => x.weekday === eff)?.label ?? 'Training',
+      });
+    }
+    return out;
+  }, [schedule, doneDates]);
 
   // Session-Seite für ein Datum (heute) — volle Ansicht statt Tab-Inhalt
   if (sessionDate) {
@@ -217,12 +260,44 @@ export function Workout() {
               {todayDone ? 'Training ansehen →' : 'Training starten →'}
             </button>
           </div>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <input type="date" className="input field-3d flex-1 text-sm" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Training auf anderes Datum verschieben" />
             <button className="btn btn-outline btn-sm" disabled={!moveTo} onClick={() => void doMove(todayISO(), moveTo).then(() => setMoveTo(''))}>
               Verschieben
             </button>
+            {!todayDone && (
+              <button
+                className="btn btn-ghost btn-sm text-warning"
+                title="Heute nicht geschafft — Training wird zusätzlich auf morgen gelegt (falls dort schon Training: zusammengelegt)"
+                onClick={() => void doMissed(todayISO())}
+              >
+                Nicht geschafft → morgen
+              </button>
+            )}
           </div>
+        </section>
+      )}
+
+      {/* Verpasste Trainingstage — nicht verlieren, sondern auf den Folgetag legen */}
+      {missedCandidates.length > 0 && (
+        <section className="card border border-warning/40 bg-base-100 p-4 shadow-card">
+          <h2 className="font-semibold">Verpasst?</h2>
+          <p className="text-xs text-base-content/60">
+            Tag als „nicht geschafft" markieren — das Training landet zusätzlich am nächsten Tag (bei dort schon geplantem
+            Training zusammengelegt, nichts geht verloren).
+          </p>
+          <ul className="mt-2 space-y-1">
+            {missedCandidates.map((m) => (
+              <li key={m.date} className="flex items-center justify-between gap-2 text-sm">
+                <span>
+                  {m.date} · {m.label}
+                </span>
+                <button className="btn btn-outline btn-xs" onClick={() => void doMissed(m.date)}>
+                  Nicht geschafft →
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

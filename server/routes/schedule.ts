@@ -7,9 +7,12 @@ import { generatePlan, planLabels } from '../plan.ts';
  *
  * Konvention: weekday 0 = Montag .. 6 = Sonntag.
  *
- * GET    /api/schedule                  — { days, overrides, today }
+ * GET    /api/schedule                  — { days, overrides, extraDays, today }
  * PUT    /api/schedule/days             — { weekdays: number[] } ersetzt die Trainingstage des Users
  * POST   /api/schedule/move             — { from, to } verschiebt das Training von `from` nach `to`
+ * POST   /api/schedule/missed           — { date } „nicht geschafft": Tag wird Ruhetag, sein Split
+ *                                         landet zusätzlich am Folgetag (training_extra_days,
+ *                                         falls dort schon Training ist — Zusammenlegung)
  * DELETE /api/schedule/overrides/:date  — Verschiebung/Ruhetag an einem Datum aufheben
  */
 
@@ -32,8 +35,12 @@ interface OverrideRow {
   date: string;
   weekday: number;
 }
+interface ExtraRow {
+  date: string;
+  weekday: number;
+}
 
-/** Aktueller Stand: Tage, Verschiebungen, Info für heute — nur Daten des Users. */
+/** Aktueller Stand: Tage, Verschiebungen, Extra-Splits, Info für heute — nur Daten des Users. */
 function scheduleInfo(userId: number) {
   const db = getDb();
   const days = db
@@ -42,6 +49,9 @@ function scheduleInfo(userId: number) {
   const overrides = db
     .prepare('SELECT date, weekday FROM training_overrides WHERE user_id = ? ORDER BY date')
     .all(userId) as unknown as OverrideRow[];
+  const extraDays = db
+    .prepare('SELECT date, weekday FROM training_extra_days WHERE user_id = ? ORDER BY date, weekday')
+    .all(userId) as unknown as ExtraRow[];
   const t = todayISO();
   const wd = wdOf(t);
   const ov = overrides.find((o) => o.date === t);
@@ -52,6 +62,7 @@ function scheduleInfo(userId: number) {
   return {
     days,
     overrides,
+    extraDays,
     planLabels: planLabels(db, userId),
     today: {
       date: t,
@@ -110,12 +121,73 @@ scheduleRouter.post('/move', (req, res) => {
   res.json(scheduleInfo(userId));
 });
 
+/**
+ * POST /missed { date } — Tag „nicht geschafft":
+ * - nur wenn an diesem Datum noch nichts geloggt wurde und dort wirklich Training war
+ * - der Tag selbst wird Ruhetag (Override -1), evtl. Extra-Splits dort werden entfernt
+ * - der Split landet am Folgetag: Ruhetag -> Override auf den Split, Trainingstag mit
+ *   anderem Split -> zusätzlicher Eintrag in training_extra_days (Zusammenlegung),
+ *   gleicher Split -> nichts zusätzlich nötig
+ */
+scheduleRouter.post('/missed', (req, res) => {
+  const date = String((req.body ?? {}).date ?? '');
+  if (!DATE_RE.test(date)) {
+    res.status(400).json({ error: 'date als yyyy-mm-dd fehlt' });
+    return;
+  }
+  const db = getDb();
+  const userId = req.userId as number;
+  const { n } = db
+    .prepare('SELECT COUNT(*) AS n FROM workout_logs WHERE user_id = ? AND date = ?')
+    .get(userId, date) as { n: number };
+  if (n > 0) {
+    res.status(400).json({ error: 'an diesem Datum wurden bereits Sätze geloggt' });
+    return;
+  }
+  const ov = db.prepare('SELECT weekday FROM training_overrides WHERE user_id = ? AND date = ?').get(userId, date) as
+    | { weekday: number }
+    | undefined;
+  const effWd = ov ? ov.weekday : wdOf(date);
+  const isTraining = ov ? ov.weekday >= 0 : !!db.prepare('SELECT 1 AS x FROM training_days WHERE user_id = ? AND weekday = ?').get(userId, wdOf(date));
+  if (!isTraining || effWd < 0) {
+    res.status(400).json({ error: 'an diesem Datum ist kein Training geplant' });
+    return;
+  }
+  // Folgetag
+  const next = new Date(date + 'T12:00:00');
+  next.setDate(next.getDate() + 1);
+  const mm = String(next.getMonth() + 1).padStart(2, '0');
+  const dd = String(next.getDate()).padStart(2, '0');
+  const nextDate = `${next.getFullYear()}-${mm}-${dd}`;
+  const ovNext = db.prepare('SELECT weekday FROM training_overrides WHERE user_id = ? AND date = ?').get(userId, nextDate) as
+    | { weekday: number }
+    | undefined;
+  const nextWd = ovNext ? ovNext.weekday : wdOf(nextDate);
+  const nextIsTraining = ovNext ? ovNext.weekday >= 0 : !!db.prepare('SELECT 1 AS x FROM training_days WHERE user_id = ? AND weekday = ?').get(userId, wdOf(nextDate));
+  if (nextIsTraining && nextWd >= 0) {
+    if (nextWd !== effWd) {
+      // Zusammenlegung: zusätzlicher Split am Folgetag
+      db.prepare('INSERT OR IGNORE INTO training_extra_days (user_id, date, weekday) VALUES (?, ?, ?)').run(userId, nextDate, effWd);
+    }
+    // gleicher Split ist am Folgetag ohnehin geplant
+  } else {
+    // Folgetag ist Ruhetag -> wird zum Trainingstag mit diesem Split
+    db.prepare('INSERT OR REPLACE INTO training_overrides (user_id, date, weekday) VALUES (?, ?, ?)').run(userId, nextDate, effWd);
+  }
+  // Ursprungstag wird Ruhetag, dortige Extra-Splits fallen weg
+  db.prepare('INSERT OR REPLACE INTO training_overrides (user_id, date, weekday) VALUES (?, ?, -1)').run(userId, date);
+  db.prepare('DELETE FROM training_extra_days WHERE user_id = ? AND date = ?').run(userId, date);
+  res.json(scheduleInfo(userId));
+});
+
 scheduleRouter.delete('/overrides/:date', (req, res) => {
   if (!DATE_RE.test(req.params.date ?? '')) {
     res.status(400).json({ error: 'ungültiges Datum' });
     return;
   }
   const userId = req.userId as number;
-  getDb().prepare('DELETE FROM training_overrides WHERE user_id = ? AND date = ?').run(userId, req.params.date);
+  const db = getDb();
+  db.prepare('DELETE FROM training_overrides WHERE user_id = ? AND date = ?').run(userId, req.params.date);
+  db.prepare('DELETE FROM training_extra_days WHERE user_id = ? AND date = ?').run(userId, req.params.date);
   res.json(scheduleInfo(userId));
 });
