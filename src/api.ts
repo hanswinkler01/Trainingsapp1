@@ -285,6 +285,8 @@ export const api = {
   /** Satz-Log löschen (Häkchen zurücknehmen) — Upsert macht POST idempotent, DELETE entfernt den Satz. */
   deleteLog: (id: number) => req<{ ok: boolean }>(`/api/workouts/logs/${id}`, { method: 'DELETE' }),
   getLogs: (date: string) => req<{ logs: WorkoutLogRow[] }>(`/api/workouts/logs?date=${date}`),
+  /** Alle Trainingstage als reine Datumsliste (kompakt, ohne 200er-Limit) — für Streak/"abgeschlossen". */
+  getLogDates: () => req<{ dates: string[] }>('/api/workouts/logs/dates'),
   /** Alle Logs (LIMIT 200, neueste zuerst) + totalDates = Gesamtzahl der Trainingstage. */
   getAllLogs: () => req<{ logs: WorkoutLogRow[]; totalDates: number }>('/api/workouts/logs'),
   getNutritionSummary: (date: string) => req<NutritionSummary>(`/api/nutrition/summary?date=${date}`),

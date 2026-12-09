@@ -40,14 +40,16 @@ export function Workout() {
     api.getLogs(todayISO())
       .then((r) => setLogs(r.logs))
       .catch(console.error);
-    // Alle geloggten Tage — für "abgeschlossen"-Markierung + Fortschritt
-    // (totalDates = Gesamtzahl Trainingstage, unabhängig vom 200er-Limit der Log-Liste)
+    // Alle geloggten Sätze (LIMIT 200) für Wochen-Statistik + totalDates für "Trainings gesamt";
+    // die reine Datumsliste (alle Trainingstage, kompakt) für "abgeschlossen"-Marks
     api.getAllLogs()
       .then((r) => {
         setAllLogs(r.logs);
-        setDoneDates(new Set(r.logs.map((l) => l.date)));
         setTotalTrained(r.totalDates ?? new Set(r.logs.map((l) => l.date)).size);
       })
+      .catch(console.error);
+    api.getLogDates()
+      .then((r) => setDoneDates(new Set(r.dates)))
       .catch(console.error);
   };
 

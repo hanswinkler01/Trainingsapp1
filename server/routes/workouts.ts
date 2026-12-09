@@ -281,6 +281,15 @@ workoutsRouter.delete('/logs/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+// Alle Trainingstage als reine Datumsliste (kompakt) — für Streak und
+// "abgeschlossen"-Marks, unabhängig vom 200er-Limit der Log-Liste
+workoutsRouter.get('/logs/dates', (req, res) => {
+  const rows = getDb()
+    .prepare('SELECT DISTINCT date FROM workout_logs WHERE user_id = ? ORDER BY date')
+    .all(req.userId as number) as { date: string }[];
+  res.json({ dates: rows.map((r) => r.date) });
+});
+
 workoutsRouter.get('/logs', (req, res) => {
   const date = typeof req.query.date === 'string' && DATE_RE.test(req.query.date) ? req.query.date : null;
   const db = getDb();

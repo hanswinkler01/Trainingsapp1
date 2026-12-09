@@ -46,9 +46,12 @@ app.use(
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"], // React style-Attribute
+        // styleSrc ohne 'unsafe-inline': keine Inline-Styles/<style>-Tags mehr nötig —
+        // CSS kommt als Datei (Vite-Build), Fortschrittsbalken sind native <progress>-Elemente
+        styleSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'"],
+        // Open Food Facts (Produktsuche im Ernährungs-Tab) erlauben — sonst blockiert CSP den fetch in prod
+        connectSrc: ["'self'", 'https://world.openfoodfacts.org'],
         manifestSrc: ["'self'"],
         workerSrc: ["'self'", 'blob:'], // Service Worker der PWA
         frameAncestors: ["'self'"],
@@ -147,8 +150,9 @@ app.use('/api/equipment', equipmentRouter);
 const serveFrontend = process.env.NODE_ENV === 'production' && existsSync(path.join(DIST_DIR, 'index.html'));
 if (serveFrontend) {
   app.use(express.static(DIST_DIR));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  // Express 5: '*' ist kein gültiges Muster mehr -> '/*splat'; sendFile braucht explizit root
+  app.get('/*splat', (_req, res) => {
+    res.sendFile('index.html', { root: DIST_DIR });
   });
 }
 

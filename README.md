@@ -33,10 +33,10 @@ Der Express-Server (`server/`, SQLite via `node:sqlite`) liefert die API und in 
 
 ## Struktur
 
-- `src/domain/` — Typen, Übungsdatenbank, Plan-Generator, Streak/Stats, adaptiver Algorithmus
-- `src/state/` — Store (Context + Reducer, localStorage-Sync)
-- `src/ui/` — Screens: Onboarding, Heute (Workout), Plan, Kalender, Fortschritt, Profil
-- `tests/` — Unit-Tests der Kernlogik (33 Tests)
+- `shared/` — Typen (`types.ts`), zentrale Konfiguration (`config.ts`, alle Schwellenwerte) und die komplette Algorithmus-Logik (`algorithm.js`: Progression, Kalorien/Makros, Split-Generator, Tagesanpassung) — eine Quelle für Frontend und Server
+- `src/` — React-App: `api.ts` (typed API-Client), `ui/` (Screens: Dashboard, Workout/Session, Ernährung, Profil-Setup, Einstellungen, Login)
+- `server/` — Express + SQLite (`node:sqlite`), Multi-User-JWT-Auth, Routen unter `server/routes/`
+- `tests/` — Unit-Tests der Kernlogik (Algorithmus, Migration, Drag&Drop-Reihenfolge)
 
 ## App-Flow
 

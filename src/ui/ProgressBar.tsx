@@ -20,19 +20,12 @@ export function ProgressBar({
           {Math.round(consumed)} / {Math.round(goal)} {unit}
         </span>
       </div>
-      <div
-        className="mt-1 h-2.5 overflow-hidden rounded-full bg-base-300"
-        role="progressbar"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
+      <progress
+        className={`progress mt-1 w-full ${over ? 'progress-error' : 'progress-primary'}`}
+        value={pct}
+        max={100}
         aria-label={label}
-      >
-        <div
-          className={`h-full rounded-full transition-all ${over ? 'bg-error' : 'bg-primary'}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-09 ~22:40 CET · Branch `feat/app-core` · 138 Tests grün (13 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v20` · Live deployt & verifiziert (Bundle-Hash identisch lokal/produktiv)
+Stand: 2026-12-09 ~23:20 CET · Branch `feat/app-core` · 26 Tests grün (3 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v21` · Live deployt & verifiziert (Bundle-Hash identisch lokal/produktiv)
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -76,14 +76,20 @@ Stand: 2026-12-09 ~22:40 CET · Branch `feat/app-core` · 138 Tests grün (13 Da
 - **API error 520 (Cloudflare, mistral.ai)**: transienter Origin-Fehler, nicht prompt-bedingt. Vorgehen: retry; zuerst `git log` prüfen, ob die Arbeit bereits committed ist (war z. B. bei `c873ed7` der Fall).
 - **Vite-Dev-Cache maskiert Fehler lokal**: Build kann lokal grün sein, auf dem Server (sauberer Build) aber rot — im Zweifel `git archive` + sauberer Build testen.
 - Wikipedia-API rate-limited (HTTP 429) von der Server-IP — Seed-Skript hat Backoff + curated WIKI_MAP; nur bei Bedarf neu seeden (`npm run db:seed-details`).
-- `src/ui/Today.tsx` (localStorage-Domain-Ära) ist **Dead Code** — wird nirgends importiert; nicht anfassen. (Stand Dez 2026: die gesamte localStorage-Ära ist unbenutzt — `src/domain/*` außer types.ts, `src/state/store.tsx`, `src/ui/{Today,Nav,PlanView,CalendarView,Coach,Progress,Onboarding,Profile,Nutrition}.tsx` — Erreichbarkeit prüfbar per Import-Graph von `src/main.tsx`; Löschung ist als Vorschlag offen, Tests in `tests/` decken teils diese toten Module ab.)
+- ~~`src/ui/Today.tsx` (localStorage-Ära) ist Dead Code~~ — **gelöscht** (siehe Code-Cleanup Dez 2026): gesamte localStorage-Ära entfernt, Erreichbarkeit war per Import-Graph von `src/main.tsx` prüfbar.
 - Satz-Zeile darf nicht umbrechen (RIR muss in den Kasten passen) — Lösung: `flex-wrap` + kleinere Felder (siehe Punkt 10); Gewichtsfeld leer statt „0", keine Spinner-Pfeile (`.no-spinner`).
 - **SortableList (Drag&Drop) braucht window-Listener für pointermove/up während des Drags** — Handler nur am Griff-Button reichen nicht (pointerup ohne erfolgreiches setPointerCapture kam nicht an → keine Persistenz). Getestet per `preview_act drag` gegen Dev-Server.
 - **„Feature fehlt in prod"-Diagnose**: Server-Stand per curl prüfen — `curl …/sw.js | grep -o 'traningsapp-v[0-9]*'`, `curl …/ | grep -o 'index-[A-Za-z0-9_-]*\.js'` gegen lokalen `dist/index.html` vergleichen, Feature-String im Live-Bundle greppen. Push allein deployt nicht (siehe Deploy-Regel oben).
 - `npm run lint` ist broken (ESLint v9 ohne eslint.config) — bewusst so lassen.
 
+## Code-Cleanup (Dez 2026, nach Review)
+- **Tote localStorage-Ära gelöscht**: `src/domain/*`, `src/state/store.tsx`, `shared/exercises.ts`, `src/ui/{Today,Nav,PlanView,CalendarView,Coach,Progress,Onboarding,Profile,Nutrition}.tsx` + die 10 Testdateien dazu. Übrig: 3 Testdateien (algorithm, workoutOrder, migration) mit 26 Tests.
+- **Algorithmus konsolidiert**: einzige Quelle ist `shared/algorithm.js` + `shared/config.ts` (CFG) + `shared/types.ts` (Typen, vorher `src/domain/types.ts`). `fitnessEngine.ts` (Duplikat) ist damit erledigt — "Offen"-Punkt gestrichen.
+- **GET /api/workouts/logs/dates** — alle Trainingstage als reine Datumsliste (kompakt, ohne 200er-Limit); Streak/"abgeschlossen"-Marks nutzen das (Dashboard + Workout).
+- **CSP verschärft**: `style-src 'self'` (kein 'unsafe-inline' mehr — ProgressBar ist natives `<progress>`), `connect-src` um `https://world.openfoodfacts.org` erweitert (Produktsuche war in prod durch CSP blockiert!).
+- **Express 5** (war 4): `app.get('/*splat')` statt `'*'`, `res.sendFile('index.html', { root: DIST_DIR })` (sendFile braucht in v5 explizit root). **Vite 7 + Vitest 4 + plugin-react 5**, `npm audit` = 0 vulnerabilities (vorher 6, alle dev-only). node:sqlite-Shim entfiel (Vite 7 kennt das Builtin).
+
 ## Offen / nächste Schritte
 - PR `feat/app-core` → `main` anlegen (design-mci/CD-Wechsel), falls gewünscht — noch offen
-- OPL-Perzentile ausführen: `scripts/fetch-openpowerlifting.sh`
-- `fitnessEngine.ts` in die UI verdrahten (ersetzt `adaptation`/`readiness`/`nutrition`-Logik schrittweise)
+- OPL-Perzentile ausführen: `scripts/fetch-openpowerlifting.sh` (Perzentil-Anzeige P50/P75/P90 war im gelöschten Progress-Screen vorbereitet — bei Bedarf neu aufsetzen)
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)

@@ -1,4 +1,4 @@
-import type { Equipment, Experience, Goal } from '../src/domain/types';
+import type { Equipment, Experience, Goal } from './types.ts';
 
 /**
  * shared/config.ts — ZENTRALE KONFIGURATION der gesamten App.

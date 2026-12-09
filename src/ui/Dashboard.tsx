@@ -45,12 +45,14 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
   const [summary, setSummary] = useState<NutritionSummary | null>(null);
   const [workout, setWorkout] = useState<WorkoutEntry[]>([]);
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
+  const [logDates, setLogDates] = useState<ReadonlySet<string>>(new Set());
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
 
   useEffect(() => {
     api.getNutritionSummary(todayISO()).then(setSummary).catch(console.error);
     api.getTodayWorkout().then((r) => setWorkout(r.exercises)).catch(console.error);
-    api.getAllLogs().then((r) => setLogs(r.logs)).catch(console.error);
+    api.getAllLogs().then((r) => setLogs(r.logs)).catch(console.error); // letzte 200 Logs für Charts
+    api.getLogDates().then((r) => setLogDates(new Set(r.dates))).catch(console.error); // alle Trainingstage für Streak/Marks
     api.getSchedule().then(setSchedule).catch(console.error);
   }, []);
 
@@ -59,7 +61,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
   // Heute geplant aber noch nicht trainiert zählt nicht als Bruch — die Serie läuft.
   const streak = useMemo(() => {
     if (!schedule) return 0;
-    const done = new Set(logs.map((l) => l.date));
+    const done = logDates;
     const trainingWds = new Set(schedule.days.map((d) => d.weekday));
     const planned = new Set<string>();
     for (let i = 0; i < 400; i++) {
@@ -78,7 +80,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
       else break;
     }
     return s;
-  }, [logs, schedule]);
+  }, [logDates, schedule]);
 
   // Wochenstreifen Mo–So: Trainingstage markiert, heute geringt
   const week = useMemo(() => {
@@ -97,11 +99,11 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
         label: WOCHENTAGE[i],
         num: d.getDate(),
         isToday: dayIso === todayISO(),
-        trained: logs.some((l) => l.date === dayIso),
+        trained: logDates.has(dayIso),
         isTraining: effWd >= 0 && trainingWds.has(effWd),
       };
     });
-  }, [logs, schedule]);
+  }, [logDates, schedule]);
 
   // Mini-Charts: e1RM (Epley) und Tonnage je Trainingstag
   const charts = useMemo(() => {
