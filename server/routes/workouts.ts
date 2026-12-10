@@ -11,6 +11,7 @@ import {
   dailyLoads,
   doubleProgression,
   ensureUserParams,
+  hfZonesForUser,
   mondayOfISO,
   parseRepsRange,
   progressionGuards,
@@ -317,7 +318,7 @@ workoutsRouter.post('/logs', (req, res) => {
   const params = ensureUserParams(db, req.userId as number) as { progressionsrate: number; acwr_hoch: number; rpe_limit: number };
   const userRow = db.prepare('SELECT created_at FROM users WHERE id = ?').get(req.userId as number) as { created_at: string };
   const wochenAlt = weekIndexOf(userRow.created_at, date);
-  const acwrVal = acwrFromDailyLoads(dailyLoads(db, req.userId as number, 28, date)).acwr;
+  const acwrVal = acwrFromDailyLoads(dailyLoads(db, req.userId as number, 28, date, hfZonesForUser(db, req.userId as number))).acwr;
   const katerAvg = bodyAverages(db, req.userId as number, shiftDateISO(date, -6), date).katerAvg;
   const guard = progressionGuards({ acwr: acwrVal, params, wochenAlt, katerAvg });
   const baseWeight = setRows.reduce((m, s) => Math.max(m, Number(s.weight_kg) || 0), 0);

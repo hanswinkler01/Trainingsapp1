@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, todayISO, type AdaptationStatus } from '../api';
+import { isNativeApp, readWatchLastDays } from '../healthConnect';
 import { CFG } from '../../shared/config';
 
 /**
@@ -32,8 +33,11 @@ export function RecoveryPanel() {
   const [schritte, setSchritte] = useState('');
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
   const [decision, setDecision] = useState<string[] | null>(null);
   const [error, setError] = useState('');
+  const native = isNativeApp();
 
   const load = () => {
     api.getAdaptationStatus().then(setStatus).catch(console.error);
@@ -69,6 +73,25 @@ export function RecoveryPanel() {
       setError(e instanceof Error ? e.message : 'Speichern fehlgeschlagen');
     } finally {
       setSaving(false);
+    }
+  };
+
+  // V2: Watch-Daten (Health Connect) der letzten 7 Tage syncen — nur im Capacitor-Wrapper
+  const doWatchSync = async () => {
+    setSyncing(true);
+    setSyncMsg('');
+    setError('');
+    try {
+      const payload = await readWatchLastDays(7);
+      const r = await api.syncWatch(payload);
+      setSyncMsg(
+        `Sync ok: ${r.metrics} Tage Metriken, ${r.cardio} Cardio-Sessions (TRIMP +${r.trimpTotal}) — fließt in den ACWR ein`,
+      );
+      load();
+    } catch (e) {
+      setSyncMsg(e instanceof Error ? e.message : 'Watch-Sync fehlgeschlagen');
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -201,6 +224,22 @@ export function RecoveryPanel() {
           </span>{' '}
           · Sweet Spot ACWR {CFG.ADAPTATION.sweetSpot[0]}–{CFG.ADAPTATION.sweetSpot[1]} · alle 4. Woche Deload (3+1)
         </p>
+        {status.cardio7d.sessions > 0 && (
+          <p className="text-xs text-base-content/60">
+            Cardio 7 Tage: {status.cardio7d.sessions} Sessions · TRIMP {Math.round(status.cardio7d.trimp)} (HF {status.hf.rest}–
+            {status.hf.max} bpm)
+          </p>
+        )}
+        {native ? (
+          <button className="btn btn-3d btn-secondary w-full" onClick={() => void doWatchSync()} disabled={syncing}>
+            {syncing ? 'Watch wird synchronisiert…' : 'Watch synchronisieren (7 Tage)'}
+          </button>
+        ) : (
+          <p className="text-[11px] text-base-content/50">
+            Watch-Sync (Health Connect) nur in der installierten App — im Browser oben manuell eintragen.
+          </p>
+        )}
+        {syncMsg && <p className="text-xs text-base-content/70">{syncMsg}</p>}
         {status.guard.reasons.length > 0 && (
           <ul className="space-y-1 border-l-2 border-warning pl-2 text-xs text-warning">
             {status.guard.reasons.map((r, i) => (

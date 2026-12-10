@@ -1,0 +1,16 @@
+package de.einfachvorgekocht.fitness;
+
+import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        // eigenes Health-Connect-Plugin (V2: Watch-Daten -> POST /api/recovery/sync)
+        registerPlugin(HealthConnectPlugin.class);
+    }
+}

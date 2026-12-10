@@ -7,3 +7,4 @@ dist
 fitness.db
 fitness.db-*
 data/
+android/local.properties

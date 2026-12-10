@@ -6,14 +6,18 @@ import {
   dailyLoads,
   ensureUserParams,
   goalAttainment,
+  hfZonesForUser,
   learnUserParams,
+  mergeWatchMetric,
   mondayOfISO,
   progressionGuards,
   rpeAvgFromLogs,
   shiftDateISO,
+  trimpLoad,
   updateWeek,
   weekIndexOf,
 } from '../../shared/algorithm.js';
+import { CFG } from '../../shared/config.ts';
 import { todayISO } from './weight.ts';
 
 /**
@@ -32,6 +36,16 @@ import { todayISO } from './weight.ts';
  * GET    /api/recovery/locks                  — gesperrte Übungen (Guardrail Spec §5.4)
  * POST   /api/recovery/locks                  — { exercise_id, reason? } — Übung sperren
  * DELETE /api/recovery/locks/:exerciseId      — Sperre aufheben
+ *
+ * V2 (Watch-Daten via Health Connect, Spec §2):
+ * POST   /api/recovery/sync                   — Batch-Sync aus der App (Capacitor-Plugin):
+ *                                               { metrics: [{date, schlaf_h?, hrv_ms?, schritte?}],
+ *                                                 cardio:  [{date, dauer_min, hf_avg?}] }
+ *                                               quelle='watch'; manuelle App-Einträge gewinnen
+ *                                               pro Feld (mergeWatchMetric). Cardio -> cardio_logs
+ *                                               (TRIMP fließt in dailyLoads/ACWR ein).
+ * GET    /api/recovery/cardio                 — Cardio-Sessions des Users
+ * DELETE /api/recovery/cardio/:id             — Cardio-Session löschen
  */
 
 export const recoveryRouter = Router();
@@ -73,7 +87,9 @@ function adaptationInput(db: ReturnType<typeof getDb>, userId: number, today: st
   const weekStart = mondayOfISO(today);
   const from7 = shiftDateISO(today, -6);
 
-  const daily = dailyLoads(db, userId, 28, today); // chronologisch, Resttage 0
+  const hf = hfZonesForUser(db, userId); // hf_max = 220 − Alter aus dem Profil
+  const daily = dailyLoads(db, userId, 28, today, hf); // chronologisch, Resttage 0, inkl. Cardio-TRIMP (V2)
+  const cardio7d = cardioSummary(db, userId, shiftDateISO(today, -6), today, hf);
   const { acute, chronic, acwr } = acwrFromDailyLoads(daily);
   const rpeAvg = rpeAvgFromLogs(db, userId, from7, today);
   const avgs = bodyAverages(db, userId, from7, today);
@@ -122,7 +138,18 @@ function adaptationInput(db: ReturnType<typeof getDb>, userId: number, today: st
     zieleZweiWochenErreicht,
     lastWeekProgressed,
     guard,
+    hf,
+    cardio7d,
   };
+}
+
+/** Cardio-TRIMP-Summe + Sessionzahl eines Zeitraums (V2). */
+function cardioSummary(db: ReturnType<typeof getDb>, userId: number, fromISO: string, toISO: string, hf: { rest: number; max: number }) {
+  const rows = db
+    .prepare('SELECT dauer_min, hf_avg FROM cardio_logs WHERE user_id = ? AND date >= ? AND date <= ?')
+    .all(userId, fromISO, toISO) as { dauer_min: number; hf_avg: number | null }[];
+  const trimp = rows.reduce((s, c) => s + trimpLoad(Number(c.dauer_min), c.hf_avg != null ? Number(c.hf_avg) : null, hf.rest, hf.max), 0);
+  return { sessions: rows.length, trimp };
 }
 
 // --- body_metrics ---
@@ -242,6 +269,8 @@ recoveryRouter.get('/status', (req, res, next) => {
       | BodyMetricRow
       | undefined;
     res.json({
+      cardio7d: input.cardio7d, // V2: Cardio-TRIMP 7d (kommt über dailyLoads in den ACWR)
+      hf: input.hf,
       today,
       weekStart: input.weekStart,
       woche: input.woche,
@@ -385,6 +414,130 @@ recoveryRouter.delete('/locks/:exerciseId', (req, res) => {
     .run(req.userId as number, req.params.exerciseId ?? '');
   if (Number(info.changes) === 0) {
     res.status(404).json({ error: 'Sperre nicht gefunden' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+// --- V2: Watch-Sync (Health Connect -> Capacitor-Plugin -> dieser Endpunkt) ---
+
+interface SyncMetric {
+  date: string;
+  schlaf_h?: number | null;
+  hrv_ms?: number | null;
+  schritte?: number | null;
+}
+interface SyncCardio {
+  date: string;
+  dauer_min: number;
+  hf_avg?: number | null;
+}
+
+const numOrNull = (v: unknown): number | null => (v == null || v === '' ? null : Number(v));
+
+function validMetric(m: SyncMetric): string | null {
+  if (!DATE_RE.test(String(m?.date ?? ''))) return 'ungültiges Datum in metrics';
+  const s = numOrNull(m.schlaf_h);
+  if (s != null && (!Number.isFinite(s) || s < 0 || s > 24)) return 'schlaf_h muss 0–24 sein';
+  const h = numOrNull(m.hrv_ms);
+  if (h != null && (!Number.isFinite(h) || h < 0 || h > 1000)) return 'hrv_ms muss 0–1000 sein';
+  const st = numOrNull(m.schritte);
+  if (st != null && (!Number.isInteger(st) || st < 0 || st > 200000)) return 'schritte muss 0–200000 sein';
+  return null;
+}
+
+function validCardio(c: SyncCardio): string | null {
+  if (!DATE_RE.test(String(c?.date ?? ''))) return 'ungültiges Datum in cardio';
+  const d = Number(c?.dauer_min);
+  if (!Number.isFinite(d) || d <= 0 || d > 600) return 'dauer_min muss > 0 und <= 600 sein';
+  const hf = numOrNull(c.hf_avg);
+  if (hf != null && (!Number.isFinite(hf) || hf < 30 || hf > 220)) return 'hf_avg muss 30–220 sein';
+  return null;
+}
+
+recoveryRouter.post('/sync', (req, res, next) => {
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const metrics = Array.isArray(b.metrics) ? (b.metrics as SyncMetric[]) : [];
+    const cardio = Array.isArray(b.cardio) ? (b.cardio as SyncCardio[]) : [];
+    if (metrics.length === 0 && cardio.length === 0) {
+      res.status(400).json({ error: 'metrics und cardio fehlen/leer' });
+      return;
+    }
+    if (metrics.length > 62 || cardio.length > 500) {
+      res.status(400).json({ error: 'zu viele Einträge (metrics max 62, cardio max 500)' });
+      return;
+    }
+    for (const m of metrics) {
+      const err = validMetric(m);
+      if (err) {
+        res.status(400).json({ error: err });
+        return;
+      }
+    }
+    for (const c of cardio) {
+      const err = validCardio(c);
+      if (err) {
+        res.status(400).json({ error: err });
+        return;
+      }
+    }
+    const db = getDb();
+    const userId = req.userId as number;
+    const hf = hfZonesForUser(db, userId);
+    let metricsWritten = 0;
+    for (const m of metrics) {
+      const existing = db.prepare('SELECT * FROM body_metrics WHERE user_id = ? AND date = ?').get(userId, m.date) as
+        | BodyMetricRow
+        | undefined;
+      const merged = mergeWatchMetric(existing, {
+        schlaf_h: numOrNull(m.schlaf_h),
+        hrv_ms: numOrNull(m.hrv_ms),
+        schritte: numOrNull(m.schritte),
+      });
+      db.prepare(
+        `INSERT INTO body_metrics (user_id, date, schlaf_h, hrv_ms, schritte, gewicht_kg, muskelkater, quelle)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, date) DO UPDATE SET
+           schlaf_h = excluded.schlaf_h, hrv_ms = excluded.hrv_ms, schritte = excluded.schritte,
+           gewicht_kg = excluded.gewicht_kg, muskelkater = excluded.muskelkater, quelle = excluded.quelle,
+           created_at = datetime('now')`,
+      ).run(userId, m.date, merged.schlaf_h, merged.hrv_ms, merged.schritte, merged.gewicht_kg, merged.muskelkater, merged.quelle);
+      metricsWritten++;
+    }
+    let cardioWritten = 0;
+    let trimpTotal = 0;
+    const insCardio = db.prepare('INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (?, ?, ?, ?, \'watch\')');
+    for (const c of cardio) {
+      const hfAvg = numOrNull(c.hf_avg);
+      insCardio.run(userId, c.date, Number(c.dauer_min), hfAvg);
+      trimpTotal += trimpLoad(Number(c.dauer_min), hfAvg, hf.rest, hf.max);
+      cardioWritten++;
+    }
+    res.status(201).json({ ok: true, metrics: metricsWritten, cardio: cardioWritten, trimpTotal: Math.round(trimpTotal * 10) / 10 });
+  } catch (err) {
+    next(err);
+  }
+});
+
+recoveryRouter.get('/cardio', (req, res) => {
+  const rows = getDb()
+    .prepare('SELECT * FROM cardio_logs WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT 200')
+    .all(req.userId as number);
+  res.json({ entries: rows });
+});
+
+recoveryRouter.delete('/cardio/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    res.status(400).json({ error: 'ungültige id' });
+    return;
+  }
+  const info = getDb()
+    .prepare('DELETE FROM cardio_logs WHERE id = ? AND user_id = ?')
+    .run(id, req.userId as number);
+  if (Number(info.changes) === 0) {
+    res.status(404).json({ error: 'Eintrag nicht gefunden' });
     return;
   }
   res.json({ ok: true });

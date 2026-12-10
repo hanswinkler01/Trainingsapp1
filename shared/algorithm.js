@@ -718,18 +718,27 @@ export function learnUserParams(weekHistory, params) {
 // --- 9.4 SQL-Leseadapter (db = node:sqlite DatabaseSync) ---
 
 /**
- * Tages-Belastungen (Kraft-Satzloads, Resttage = 0) für die letzten `days`
- * Kalendertage bis `todayISO`, chronologisch (älteste zuerst).
- * Cardio/Mobility fließen ab V2 über dauer_min/hf_avg in logs dazu.
+ * Tages-Belastungen für die letzten `days` Kalendertage bis `todayISO`, chronologisch
+ * (älteste zuerst, Resttage = 0): Kraft-Satzloads (workout_logs) + Cardio-TRIMP
+ * (cardio_logs, V2). hf = { rest, max } — Default aus CFG.ADAPTATION.
  */
-export function dailyLoads(db, userId, days, todayISO) {
+export function dailyLoads(db, userId, days, todayISO, hf) {
   const start = shiftDateISO(todayISO, -(days - 1));
+  const h = hf ?? { rest: CFG.ADAPTATION.hfRestDefault, max: 190 };
+  const byDate = new Map();
+  const add = (date, load) => byDate.set(date, (byDate.get(date) ?? 0) + load);
   const rows = db
     .prepare('SELECT date, weight_kg, reps, rir FROM workout_logs WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date')
     .all(userId, start, todayISO);
-  const byDate = new Map();
   for (const r of rows) {
-    byDate.set(r.date, (byDate.get(r.date) ?? 0) + setLoad({ weight_kg: r.weight_kg, reps: r.reps, rir: r.rir }));
+    add(r.date, setLoad({ weight_kg: r.weight_kg, reps: r.reps, rir: r.rir }));
+  }
+  // V2: Cardio-Sessions als TRIMP dazu (Spec §4)
+  const cardio = db
+    .prepare('SELECT date, dauer_min, hf_avg FROM cardio_logs WHERE user_id = ? AND date >= ? AND date <= ?')
+    .all(userId, start, todayISO);
+  for (const c of cardio) {
+    add(c.date, trimpLoad(Number(c.dauer_min), c.hf_avg != null ? Number(c.hf_avg) : null, h.rest, h.max));
   }
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
@@ -737,6 +746,31 @@ export function dailyLoads(db, userId, days, todayISO) {
     out.push(byDate.get(d) ?? 0);
   }
   return out;
+}
+
+/** HF-Zonen aus dem Profil: hf_max = 220 − Alter (Spec §4), hf_ruhe = Default. */
+export function hfZonesForUser(db, userId) {
+  const p = db.prepare('SELECT age FROM user_profile WHERE user_id = ?').get(userId);
+  const age = p && p.age != null ? Number(p.age) : null;
+  return { rest: CFG.ADAPTATION.hfRestDefault, max: age ? CFG.ADAPTATION.hfMaxFromAge(age) : 190 };
+}
+
+/**
+ * V2-Sync (quelle 'watch'): Watch-Wert wird pro Feld nur übernommen, wenn dort
+ * noch nichts eingetragen ist — manuelle App-Einträge gewinnen. quelle bleibt 'app',
+ * solange ein manueller Eintrag existiert, sonst 'watch'.
+ */
+export function mergeWatchMetric(existing, incoming) {
+  const pick = (k) => (existing && existing[k] != null ? existing[k] : (incoming[k] ?? null));
+  const quelle = !existing || existing.quelle === 'watch' ? 'watch' : existing.quelle;
+  return {
+    schlaf_h: pick('schlaf_h'),
+    hrv_ms: pick('hrv_ms'),
+    schritte: pick('schritte'),
+    gewicht_kg: pick('gewicht_kg'),
+    muskelkater: pick('muskelkater'),
+    quelle,
+  };
 }
 
 /** Ø RPE der Logs seit fromISO (rpe-Spalte, sonst 10 - rir); null ohne Logs. */

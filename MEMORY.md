@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-11 ~00:30 CET · Branch `feat/app-core` · 76 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v23` · Live deployt & verifiziert (Bundle-Hash identisch lokal/produktiv)
+Stand: 2026-12-11 ~00:50 CET · Branch `feat/app-core` · 82 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v24` · Live deployt & verifiziert (Bundle-Hash identisch lokal/produktiv)
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -103,8 +103,15 @@ Stand: 2026-12-11 ~00:30 CET · Branch `feat/app-core` · 76 Tests grün (4 Date
 - **Smoke-Test** (FITNESS_DB=/tmp/smoke-v1.db): register → log set → progression `blocked` (ACWR 4.0 mit 1 Session — Guardrail greift) → body-metrics upsert + 400 bei kater 5 → status (ACWR 4, rpeAvg 8, schlaf 7.5) → week-update deload ×0,8 + params gelernt (acwr_hoch 1,6, rate 0,01215) → 2. Aufruf idempotent → lock bench → today plan ohne bench, volumeFactor 0,4, sets halbiert → unlock ok.
 - **SW-Cache v23** (RecoveryPanel-UI).
 
+## V2: Watch-Daten via Health Connect (Dez 2026, Spec §2)
+- **Capacitor 9.1.1** eingerichtet: `capacitor.config.ts` (appId `de.einfachvorgekocht.fitness`, webDir `dist`), `npx cap add android` (minSdk 26, compileSdk 37), npm-Scripts `cap:sync`/`cap:android`. `android/` ist committet, `android/local.properties` + `android` im `.dockerignore`.
+- **Eigenes Health-Connect-Plugin** (Spec: „kleines eigenes Kotlin-Modul“): `android/app/src/main/java/de/einfachvorgekocht/fitness/HealthConnectPlugin.java` (~150 Zeilen, health-connect-client 1.2.0): `isAvailable` / `requestPermissions` (HC-Permission-Contract) / `readLastNDays({days})` → pro Tag aggregiertes `{metrics: [{date, schlaf_h, hrv_ms, schritte}], cardio: [{date, dauer_min, hf_avg}]}` (Schlaf = Session-Summe, HRV = letzter RMSSD, Cardio = Exercise-Sessions mit Ø HF). Registriert in `MainActivity.java`; HC-Permissions + `ViewPermissionUsageActivity`-Alias in `AndroidManifest.xml`. **Google Fit REST wird nicht verwendet** (Abschaltung Ende 2026). Kompilieren lokal nicht möglich (kein Android SDK) — erster `gradlew assembleRelease`-Lauf auf Dev-Maschine nötig.
+- **TS-Bridge** `src/healthConnect.ts` (`registerPlugin('HealthConnect')`, `isNativeApp()`, `readWatchLastDays(7)`); UI: RecoveryPanel-Button „Watch synchronisieren (7 Tage)“ nur in der nativen App, im Browser Hinweis auf manuellen Check-in.
+- **Backend**: neue Tabelle `cardio_logs` (18, dauer_min/hf_avg/quelle); `POST /api/recovery/sync` (Batch aus der App, quelle='watch', manuelle App-Einträge gewinnen pro Feld via `mergeWatchMetric`, Limits 62/500, Validierung); `GET/DELETE /api/recovery/cardio`. `dailyLoads` addiert jetzt **Cardio-TRIMP** (`trimpLoad` mit `hfZonesForUser`: hf_max = 220 − Alter aus Profil, hf_ruhe 60) → ACWR enthält Cardio. `GET /status` liefert `cardio7d` + `hf`. `POST /logs` nutzt ebenfalls HF-Zonen. Tests: TRIMP in dailyLoads, hf_avg null → 0, hfZonesForUser, mergeWatchMetric (82 gesamt grün). Smoke-Test: sync 2 Tage + 1 Cardio → trimpTotal 19.2 = 32×(138−60)/(190−60) ✓, 400 bei dauer_min 0, manueller Eintrag gewinnt, 401 ohne Token ✓.
+- **SW-Cache v24** (Watch-Sync-UI).
+
 ## Offen / nächste Schritte
 - PR `feat/app-core` → `main` anlegen (design-mci/CD-Wechsel) — siehe GitHub
-- **V2 (nächste Phase laut Spec)**: Health Connect über Capacitor (Schlaf, HRV, HF, Cardio-Sessions als watch-Logs → `quelle='watch'`, TRIMP in dailyLoads) — Cardio/Mobility als eigene Log-Arten (dauer_min/hf_avg in logs-Tabelle ergänzen)
-- V3: user_params-Lernen voll ausbauen (mehr Signal aus 4–8 Wochen), Cardio-/Mobility-Pläne, Gamification
+- Android-App bauen: `npm run build && npx cap sync && npx cap open android` → `gradlew assembleRelease` (Health-Connect-Plugin kompilieren), Mi Fitness → Health Connect koppeln, dann Watch-Sync testen
+- **V3 (nächste Phase laut Spec)**: user_params-Lernen voll ausbauen, Cardio-/Mobility-Pläne (Mobility-Load ×2 ist schon in der Engine), Gamification
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)

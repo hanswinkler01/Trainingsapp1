@@ -9,7 +9,9 @@ import {
   doubleProgression,
   ensureUserParams,
   goalAttainment,
+  hfZonesForUser,
   learnUserParams,
+  mergeWatchMetric,
   mobilityLoad,
   mondayOfISO,
   progressionGuards,
@@ -356,6 +358,8 @@ function memDb(): DatabaseSync {
     CREATE TABLE workout_logs (user_id INTEGER, date TEXT, exercise_id TEXT, set_index INTEGER, weight_kg REAL, reps INTEGER, rir INTEGER);
     CREATE TABLE body_metrics (user_id INTEGER, date TEXT, schlaf_h REAL, hrv_ms REAL, schritte INTEGER, muskelkater INTEGER, quelle TEXT DEFAULT 'app');
     CREATE TABLE user_params (user_id INTEGER PRIMARY KEY, progressionsrate REAL DEFAULT 0.025, acwr_hoch REAL DEFAULT 1.3, rpe_limit REAL DEFAULT 8.5, updated_at TEXT);
+    CREATE TABLE cardio_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, date TEXT, dauer_min REAL, hf_avg REAL, quelle TEXT DEFAULT 'watch', created_at TEXT DEFAULT '');
+    CREATE TABLE user_profile (user_id INTEGER PRIMARY KEY, age INTEGER);
   `);
   db.prepare("INSERT INTO users (id, created_at) VALUES (1, '2026-11-01 08:00:00')").run();
   db.prepare("INSERT INTO exercises (id, target_reps, target_rir) VALUES ('ex1', '8-12', 2)").run();
@@ -418,5 +422,66 @@ describe('SQL-Adapter (dailyLoads / rpeAvg / bodyAverages / user_params / goalAt
     expect(g.successRatio).toBeCloseTo(2 / 3);
     expect(g.erreicht).toBe(false); // < 0,8
     db.close();
+  });
+});
+
+// --- V2: Cardio-TRIMP in dailyLoads, HF-Zonen, Watch-Merge ---
+
+describe('V2: dailyLoads inkl. Cardio-TRIMP (cardio_logs)', () => {
+  it('Kraft-Satzload + TRIMP addieren sich pro Tag', () => {
+    const db = memDb();
+    db.prepare('INSERT INTO workout_logs (user_id, date, exercise_id, set_index, weight_kg, reps, rir) VALUES (1, ?, ?, 1, 100, 5, 2)').run(
+      '2026-12-10',
+      'ex1',
+    ); // 400
+    db.prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (1, '2026-12-10', 30, 140, 'watch')").run();
+    // TRIMP: 30 * (140-60)/(180-60) = 20
+    const loads = dailyLoads(db, 1, 3, '2026-12-11', { rest: 60, max: 180 });
+    expect(loads).toEqual([0, 420, 0]);
+    db.close();
+  });
+
+  it('hf_avg null -> TRIMP 0 (Session ohne HF zählt nicht zur Belastung)', () => {
+    const db = memDb();
+    db.prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (1, '2026-12-10', 30, NULL, 'watch')").run();
+    const loads = dailyLoads(db, 1, 2, '2026-12-11', { rest: 60, max: 180 });
+    expect(loads).toEqual([0, 0]);
+    db.close();
+  });
+});
+
+describe('V2: hfZonesForUser (hf_max = 220 − Alter)', () => {
+  it('Alter aus dem Profil -> 220 − age, sonst Default 190', () => {
+    const db = memDb();
+    db.prepare('INSERT INTO user_profile (user_id, age) VALUES (1, 40)').run();
+    expect(hfZonesForUser(db, 1)).toEqual({ rest: CFG.ADAPTATION.hfRestDefault, max: 180 });
+    db.prepare('DELETE FROM user_profile').run();
+    expect(hfZonesForUser(db, 1).max).toBe(190);
+    db.close();
+  });
+});
+
+describe('V2: mergeWatchMetric (manuelle App-Einträge gewinnen pro Feld)', () => {
+  it('kein bestehender Eintrag -> watch übernimmt alles, quelle watch', () => {
+    const r = mergeWatchMetric(null, { schlaf_h: 7.5, hrv_ms: 45, schritte: 8000 });
+    expect(r).toMatchObject({ schlaf_h: 7.5, hrv_ms: 45, schritte: 8000, quelle: 'watch' });
+  });
+
+  it('manueller Eintrag (quelle app) bleibt, watch füllt nur Lücken', () => {
+    const existing = { schlaf_h: 8, hrv_ms: null, schritte: null, gewicht_kg: null, muskelkater: 1, quelle: 'app' };
+    const r = mergeWatchMetric(existing, { schlaf_h: 6, hrv_ms: 50, schritte: 9000 });
+    expect(r.schlaf_h).toBe(8); // manuell gewinnt
+    expect(r.hrv_ms).toBe(50); // Lücke gefüllt
+    expect(r.schritte).toBe(9000);
+    expect(r.muskelkater).toBe(1);
+    expect(r.quelle).toBe('app');
+  });
+
+  it('bestehender watch-Eintrag -> bleibt watch, Felder überschrieben', () => {
+    const existing = { schlaf_h: 7, hrv_ms: 40, schritte: null, gewicht_kg: null, muskelkater: null, quelle: 'watch' };
+    const r = mergeWatchMetric(existing, { schlaf_h: 7.5, schritte: 5000 });
+    expect(r.schlaf_h).toBe(7); // watch-Feld bleibt (erstes Sync gewinnt pro Feld)
+    expect(r.schritte).toBe(5000);
+    expect(r.quelle).toBe('watch');
   });
 });

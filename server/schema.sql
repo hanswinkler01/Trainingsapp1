@@ -232,3 +232,16 @@ CREATE TABLE IF NOT EXISTS exercise_locks (
   created_at  TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, exercise_id)
 );
+
+-- 18) cardio_logs: Cardio-Sessions (V2, Spec §3 logs.dauer_min/hf_avg) — Quelle Watch
+--     (Health Connect) oder manuell. Fließt als TRIMP in die Tages-Belastung (ACWR) ein.
+CREATE TABLE IF NOT EXISTS cardio_logs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date       TEXT NOT NULL,                       -- ISO yyyy-mm-dd
+  dauer_min  REAL NOT NULL CHECK (dauer_min > 0),
+  hf_avg     REAL,                                -- Ø Herzfrequenz der Session (null = unbekannt)
+  quelle     TEXT NOT NULL DEFAULT 'watch',       -- 'watch' (Health Connect) | 'app' (manuell)
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_cardio_logs_user ON cardio_logs(user_id, date);

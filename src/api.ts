@@ -196,6 +196,20 @@ export interface AdaptationStatus {
   preview: WeekDecision;
   locks: ExerciseLockRow[];
   bodyToday: BodyMetricRow | null;
+  /** V2: Cardio-TRIMP der letzten 7 Tage + HF-Zonen (aus dem Profil). */
+  cardio7d: { sessions: number; trimp: number };
+  hf: { rest: number; max: number };
+}
+
+/** Cardio-Session (V2: Quelle Watch via Health Connect oder manuell). */
+export interface CardioLogRow {
+  id: number;
+  user_id: number;
+  date: string;
+  dauer_min: number;
+  hf_avg: number | null;
+  quelle: 'app' | 'watch';
+  created_at: string;
 }
 
 export interface ExerciseLockRow {
@@ -430,4 +444,13 @@ export const api = {
       body: JSON.stringify({ exercise_id: exerciseId, ...(reason ? { reason } : {}) }),
     }),
   removeLock: (exerciseId: string) => req<{ ok: boolean }>(`/api/recovery/locks/${exerciseId}`, { method: 'DELETE' }),
+
+  // --- V2: Watch-Sync (Health Connect) + Cardio-Logs ---
+  syncWatch: (payload: { metrics: unknown[]; cardio: unknown[] }) =>
+    req<{ ok: boolean; metrics: number; cardio: number; trimpTotal: number }>('/api/recovery/sync', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getCardio: () => req<{ entries: CardioLogRow[] }>('/api/recovery/cardio'),
+  deleteCardio: (id: number) => req<{ ok: boolean }>(`/api/recovery/cardio/${id}`, { method: 'DELETE' }),
 };

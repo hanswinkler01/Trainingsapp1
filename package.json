@@ -14,12 +14,16 @@
     "format:check": "prettier --check .",
     "server": "node server/index.ts",
     "server:watch": "node --watch server/index.ts",
+    "cap:sync": "cap sync",
+    "cap:android": "cap open android",
     "db:setup": "node server/db.ts",
     "db:seed": "node server/seedExercises.js",
     "start": "NODE_ENV=production node server/index.ts",
     "db:seed-details": "node scripts/fetch-exercise-details.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "express": "^5.3.0",
@@ -30,6 +34,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@eslint/js": "^9.17.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.19",
