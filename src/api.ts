@@ -93,6 +93,8 @@ export interface SwapRow {
 /** Übung + heutige Empfehlung (T6) + letzter Log-Satz. swappedFrom = weggetauschte Übung. */
 export interface WorkoutEntry extends ExerciseRow {
   swappedFrom?: string | null;
+  /** Effektive Satzzahl (Deload-Woche × volume_factor, Pain-Guardrail × 0,5) — UI nutzt sets ?? default_sets. */
+  sets?: number;
   rec: {
     weightKg: number | null;
     baseWeightKg: number | null;
@@ -101,6 +103,106 @@ export interface WorkoutEntry extends ExerciseRow {
     note: string;
   } | null;
   last: { weight_kg: number; reps: number; rir: number | null; date: string; set_index: number } | null;
+}
+
+/** Tagesplan-Antwort: enthält zusätzlich Wochen-Phase (aufbau|deload) + Volumenfaktor + Pain-Locks. */
+export interface DayPlanResponse {
+  date: string;
+  label: string;
+  isTrainingDay: boolean;
+  exercises: WorkoutEntry[];
+  swaps: SwapRow[];
+  drops: DropRow[];
+  phase?: 'aufbau' | 'deload';
+  volumeFactor?: number;
+  lockedIds?: string[];
+}
+
+/** Double Progression nach einem Satz-Log (Spec §5.1 + Guardrails §5.4). */
+export interface ProgressionResult {
+  action: 'progress' | 'hold' | 'blocked';
+  gewichtNeu: number;
+  wdhNeu: number;
+  reasons: string[];
+}
+
+/** body_metrics-Zeile (Spec §3; V1 manuell, V2 via Health Connect). */
+export interface BodyMetricRow {
+  id: number;
+  user_id: number;
+  date: string;
+  schlaf_h: number | null;
+  hrv_ms: number | null;
+  schritte: number | null;
+  gewicht_kg: number | null;
+  muskelkater: number | null;
+  quelle: 'app' | 'watch';
+  created_at: string;
+}
+
+export interface UserParamsRow {
+  user_id: number;
+  progressionsrate: number;
+  acwr_hoch: number;
+  rpe_limit: number;
+  updated_at: string;
+}
+
+export interface PlanWeekRow {
+  id: number;
+  user_id: number;
+  week_start: string;
+  woche: number;
+  phase: 'aufbau' | 'deload';
+  volume_factor: number;
+  acwr: number | null;
+  reasons: string;
+  decision: string;
+  status: string;
+  created_at: string;
+}
+
+export interface WeekDecision {
+  woche: number;
+  phase: 'aufbau' | 'deload';
+  volumeFactor: number;
+  acwr: number | null;
+  acute: number;
+  chronic: number;
+  rpeAvg: number | null;
+  schlafAvg: number | null;
+  katerAvg: number | null;
+  reasons: string[];
+  progressed: boolean;
+  paramsNeu: { progressionsrate: number; acwr_hoch: number; rpe_limit: number };
+}
+
+export interface AdaptationStatus {
+  today: string;
+  weekStart: string;
+  woche: number;
+  acute: number;
+  chronic: number;
+  acwr: number | null;
+  rpeAvg: number | null;
+  schlafAvg: number | null;
+  hrvAvg: number | null;
+  schritteAvg: number | null;
+  katerAvg: number | null;
+  zieleZweiWochenErreicht: boolean;
+  params: UserParamsRow;
+  guard: { allow: boolean; reasons: string[] };
+  currentWeek: PlanWeekRow | null;
+  preview: WeekDecision;
+  locks: ExerciseLockRow[];
+  bodyToday: BodyMetricRow | null;
+}
+
+export interface ExerciseLockRow {
+  exercise_id: string;
+  reason: string;
+  created_at: string;
+  name: string;
 }
 
 export interface WorkoutLogRow {
@@ -251,20 +353,11 @@ export const api = {
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
   getExercise: (id: string) => req<{ exercise: ExerciseRow; details: ExerciseDetails | null }>(`/api/exercises/${id}`),
-  getTodayWorkout: () =>
-    req<{ exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[]; date: string; label: string; isTrainingDay: boolean }>(
-      '/api/workouts/today',
-    ),
-  getDayPlan: (date: string) =>
-    req<{ date: string; label: string; isTrainingDay: boolean; exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[] }>(
-      `/api/workouts/day/${date}`,
-    ),
+  getTodayWorkout: () => req<DayPlanResponse>('/api/workouts/today'),
+  getDayPlan: (date: string) => req<DayPlanResponse>(`/api/workouts/day/${date}`),
   /** Drag&Drop-Reihenfolge eines Tages speichern — Antwort ist der neu sortierte Tagesplan. */
   reorderDay: (date: string, order: string[]) =>
-    req<{ date: string; label: string; isTrainingDay: boolean; exercises: WorkoutEntry[]; swaps: SwapRow[]; drops: DropRow[] }>(
-      '/api/workouts/reorder',
-      { method: 'POST', body: JSON.stringify({ date, order }) },
-    ),
+    req<DayPlanResponse>('/api/workouts/reorder', { method: 'POST', body: JSON.stringify({ date, order }) }),
   getSwaps: (date?: string) => req<{ swaps: SwapRow[] }>(`/api/workouts/swaps${date ? `?date=${date}` : ''}`),
   swapExercise: (from: string, to: string, date?: string) =>
     req<{ swaps: SwapRow[] }>('/api/workouts/swaps', {
@@ -290,7 +383,7 @@ export const api = {
       body: JSON.stringify({ goal, ...(mesoCycleIndex != null ? { mesoCycleIndex } : {}) }),
     }),
   logSet: (body: { date: string; exercise_id: string; set_index: number; weight_kg: number; reps: number; rir: number | null }) =>
-    req<{ log: WorkoutLogRow }>('/api/workouts/logs', { method: 'POST', body: JSON.stringify(body) }),
+    req<{ log: WorkoutLogRow; progression: ProgressionResult }>('/api/workouts/logs', { method: 'POST', body: JSON.stringify(body) }),
   /** Satz-Log löschen (Häkchen zurücknehmen) — Upsert macht POST idempotent, DELETE entfernt den Satz. */
   deleteLog: (id: number) => req<{ ok: boolean }>(`/api/workouts/logs/${id}`, { method: 'DELETE' }),
   getLogs: (date: string) => req<{ logs: WorkoutLogRow[] }>(`/api/workouts/logs?date=${date}`),
@@ -311,4 +404,30 @@ export const api = {
   missedDay: (date: string) =>
     req<ScheduleInfo>('/api/schedule/missed', { method: 'POST', body: JSON.stringify({ date }) }),
   deleteOverride: (date: string) => req<ScheduleInfo>(`/api/schedule/overrides/${date}`, { method: 'DELETE' }),
+
+  // --- Recovery / Adaptation (Spec §5.2: body_metrics, ACWR, Wochen-Update) ---
+  getBodyMetrics: () => req<{ entries: BodyMetricRow[] }>('/api/recovery/body-metrics'),
+  saveBodyMetric: (body: {
+    date?: string;
+    schlaf_h?: number | null;
+    hrv_ms?: number | null;
+    schritte?: number | null;
+    gewicht_kg?: number | null;
+    muskelkater?: number | null;
+    quelle?: 'app' | 'watch';
+  }) => req<{ entry: BodyMetricRow }>('/api/recovery/body-metrics', { method: 'POST', body: JSON.stringify(body) }),
+  deleteBodyMetric: (date: string) => req<{ ok: boolean }>(`/api/recovery/body-metrics/${date}`, { method: 'DELETE' }),
+  getAdaptationStatus: () => req<AdaptationStatus>('/api/recovery/status'),
+  runWeekUpdate: () =>
+    req<{ week: PlanWeekRow; params: UserParamsRow; decision: WeekDecision; alreadyApplied: boolean }>('/api/recovery/week-update', {
+      method: 'POST',
+      body: '{}',
+    }),
+  getLocks: () => req<{ locks: ExerciseLockRow[] }>('/api/recovery/locks'),
+  addLock: (exerciseId: string, reason?: string) =>
+    req<{ locks: ExerciseLockRow[] }>('/api/recovery/locks', {
+      method: 'POST',
+      body: JSON.stringify({ exercise_id: exerciseId, ...(reason ? { reason } : {}) }),
+    }),
+  removeLock: (exerciseId: string) => req<{ ok: boolean }>(`/api/recovery/locks/${exerciseId}`, { method: 'DELETE' }),
 };

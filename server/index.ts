@@ -17,6 +17,7 @@ import { nutritionRouter } from './routes/nutrition.ts';
 import { scheduleRouter } from './routes/schedule.ts';
 import { weightRouter } from './routes/weight.ts';
 import { equipmentRouter } from './routes/equipment.ts';
+import { recoveryRouter } from './routes/recovery.ts';
 
 /**
  * server/index.ts — Entry der Fitness-App (Express + SQLite).
@@ -146,6 +147,7 @@ app.use('/api/nutrition', nutritionRouter);
 app.use('/api/schedule', scheduleRouter);
 app.use('/api/weight', weightRouter);
 app.use('/api/equipment', equipmentRouter);
+app.use('/api/recovery', recoveryRouter);
 
 // Production: statisches Frontend aus dist/ + SPA-Fallback (alles Nicht-API -> index.html)
 // WICHTIG: vor dem 404-Handler registrieren, sonst greift der Fallback nicht.

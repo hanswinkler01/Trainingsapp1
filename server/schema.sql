@@ -176,3 +176,59 @@ CREATE TABLE IF NOT EXISTS training_extra_days (
   weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
   PRIMARY KEY (user_id, date, weekday)
 );
+
+-- 14) body_metrics: tägliche Regenerations-/Belastungs-Metriken pro User (Spec §3).
+--     V1: manuell in der App (Schlaf, Muskelkater); V2: zusätzlich via Health Connect
+--     (quelle 'watch'). Upsert pro Tag.
+CREATE TABLE IF NOT EXISTS body_metrics (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL,                       -- ISO yyyy-mm-dd
+  schlaf_h    REAL,                                -- Schlafdauer in Stunden
+  hrv_ms      REAL,                                -- Herzfrequenzvariabilität in ms
+  schritte    INTEGER,                             -- Schritte des Tages
+  gewicht_kg  REAL,                                -- Körpergewicht (optional, Spiegel zu weight_logs)
+  muskelkater INTEGER CHECK (muskelkater BETWEEN 0 AND 3),  -- 0 = keiner .. 3 = stark
+  quelle      TEXT NOT NULL DEFAULT 'app',         -- 'app' (manuell) | 'watch' (V2)
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, date)
+);
+CREATE INDEX IF NOT EXISTS idx_body_metrics_user ON body_metrics(user_id, date);
+
+-- 15) user_params: mitlernende Parameter pro User (Spec §3 / §5.3) — Defaults aus der Spec
+CREATE TABLE IF NOT EXISTS user_params (
+  user_id         INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  progressionsrate REAL NOT NULL DEFAULT 0.025,
+  acwr_hoch       REAL NOT NULL DEFAULT 1.3,
+  rpe_limit       REAL NOT NULL DEFAULT 8.5,
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- 16) plan_weeks: Entscheidungen des Wochen-Updates (Spec §5.2 — Gegenstück zur
+--     plans-Tabelle der Spec: woche / phase aufbau|deload / status). Eine Zeile pro
+--     Woche (week_start = Montag), UNIQUE -> POST /week-update ist idempotent.
+CREATE TABLE IF NOT EXISTS plan_weeks (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week_start    TEXT NOT NULL,                     -- Montag der Woche, ISO yyyy-mm-dd
+  woche         INTEGER NOT NULL,                  -- 1-basierte Wochennummer seit Registrierung
+  phase         TEXT NOT NULL CHECK (phase IN ('aufbau','deload')),
+  volume_factor REAL NOT NULL DEFAULT 1,           -- Deload: 0,8
+  acwr          REAL,                              -- ACWR der Woche (null = keine Last)
+  reasons       TEXT NOT NULL DEFAULT '[]',        -- JSON-Array der Deload-/Anpassungs-Gründe
+  decision      TEXT NOT NULL DEFAULT '{}',        -- JSON: komplettes updateWeek-Ergebnis
+  status        TEXT NOT NULL DEFAULT 'aktiv' CHECK (status IN ('aktiv','archiviert')),
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, week_start)
+);
+CREATE INDEX IF NOT EXISTS idx_plan_weeks_user ON plan_weeks(user_id, woche);
+
+-- 17) exercise_locks: Guardrail Schmerzen/Verletzung (Spec §5.4) — Übung wird
+--     gesperrt (kommt nicht in den Tagesplan) und das Volumen halbiert
+CREATE TABLE IF NOT EXISTS exercise_locks (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  exercise_id TEXT NOT NULL REFERENCES exercises(id),
+  reason      TEXT NOT NULL DEFAULT 'Schmerzen/Verletzung',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, exercise_id)
+);

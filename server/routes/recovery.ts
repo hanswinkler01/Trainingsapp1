@@ -1,0 +1,391 @@
+import { Router } from 'express';
+import { getDb } from '../db.ts';
+import {
+  acwrFromDailyLoads,
+  bodyAverages,
+  dailyLoads,
+  ensureUserParams,
+  goalAttainment,
+  learnUserParams,
+  mondayOfISO,
+  progressionGuards,
+  rpeAvgFromLogs,
+  shiftDateISO,
+  updateWeek,
+  weekIndexOf,
+} from '../../shared/algorithm.js';
+import { todayISO } from './weight.ts';
+
+/**
+ * server/routes/recovery.ts — V1 des mitlernenden Algorithmus (Spec §5.2 + body_metrics).
+ *
+ * GET    /api/recovery/body-metrics           — alle Einträge des Users, aufsteigend
+ * POST   /api/recovery/body-metrics           — Upsert pro Tag { date?, schlaf_h?, hrv_ms?,
+ *                                               schritte?, gewicht_kg?, muskelkater?, quelle? }
+ * DELETE /api/recovery/body-metrics/:date     — Eintrag eines Tages löschen
+ * GET    /api/recovery/status                 — Adaptations-Status: ACWR (7d/28d), RPE-Ø,
+ *                                               Schlaf-/Kater-Ø, user_params, Guardrails,
+ *                                               aktuelle Woche/Phase + Deload-Vorschau
+ * POST   /api/recovery/week-update            — Wochen-Update ausführen (Spec §5.2):
+ *                                               plant plan_weeks-Zeile + lernt user_params
+ *                                               (idempotent pro Woche, UNIQUE week_start)
+ * GET    /api/recovery/locks                  — gesperrte Übungen (Guardrail Spec §5.4)
+ * POST   /api/recovery/locks                  — { exercise_id, reason? } — Übung sperren
+ * DELETE /api/recovery/locks/:exerciseId      — Sperre aufheben
+ */
+
+export const recoveryRouter = Router();
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+interface BodyMetricRow {
+  id: number;
+  user_id: number;
+  date: string;
+  schlaf_h: number | null;
+  hrv_ms: number | null;
+  schritte: number | null;
+  gewicht_kg: number | null;
+  muskelkater: number | null;
+  quelle: string;
+  created_at: string;
+}
+
+interface PlanWeekRow {
+  id: number;
+  user_id: number;
+  week_start: string;
+  woche: number;
+  phase: 'aufbau' | 'deload';
+  volume_factor: number;
+  acwr: number | null;
+  reasons: string;
+  decision: string;
+  status: string;
+  created_at: string;
+}
+
+/** Alle Adaptations-Eingangsdaten für die laufende Woche (Status + Wochen-Update). */
+function adaptationInput(db: ReturnType<typeof getDb>, userId: number, today: string) {
+  const user = db.prepare('SELECT created_at FROM users WHERE id = ?').get(userId) as { created_at: string } | undefined;
+  const createdAt = user?.created_at ?? `${today} 00:00:00`;
+  const woche = weekIndexOf(createdAt, today);
+  const weekStart = mondayOfISO(today);
+  const from7 = shiftDateISO(today, -6);
+
+  const daily = dailyLoads(db, userId, 28, today); // chronologisch, Resttage 0
+  const { acute, chronic, acwr } = acwrFromDailyLoads(daily);
+  const rpeAvg = rpeAvgFromLogs(db, userId, from7, today);
+  const avgs = bodyAverages(db, userId, from7, today);
+  const params = ensureUserParams(db, userId) as {
+    user_id: number;
+    progressionsrate: number;
+    acwr_hoch: number;
+    rpe_limit: number;
+    updated_at: string;
+  };
+
+  // "Ziele 2 Wochen in Folge erreicht": letzte und vorletzte abgeschlossene Woche
+  const prevStart = shiftDateISO(weekStart, -7);
+  const prevPrevStart = shiftDateISO(weekStart, -14);
+  const gPrev = goalAttainment(db, userId, prevStart, shiftDateISO(prevStart, 6));
+  const gPrevPrev = goalAttainment(db, userId, prevPrevStart, shiftDateISO(prevPrevStart, 6));
+  const zieleZweiWochenErreicht = gPrev.erreicht && gPrevPrev.erreicht;
+
+  // letzte Woche gesteigert? (Guardrail: nie 2 Wochen in Folge bei ACWR > 1,3)
+  const prevWeek = db
+    .prepare('SELECT decision FROM plan_weeks WHERE user_id = ? AND week_start = ?')
+    .get(userId, prevStart) as { decision: string } | undefined;
+  let lastWeekProgressed = false;
+  try {
+    lastWeekProgressed = JSON.parse(prevWeek?.decision ?? '{}').progressed === true;
+  } catch {
+    lastWeekProgressed = false;
+  }
+
+  const guard = progressionGuards({ acwr, params, wochenAlt: woche, katerAvg: avgs.katerAvg, lastWeekProgressed });
+
+  return {
+    woche,
+    wochenAlt: woche,
+    weekStart,
+    dailyLoads: daily,
+    acute,
+    chronic,
+    acwr,
+    rpeAvg,
+    schlafAvg: avgs.schlafAvg,
+    hrvAvg: avgs.hrvAvg,
+    schritteAvg: avgs.schritteAvg,
+    katerAvg: avgs.katerAvg,
+    params,
+    zieleZweiWochenErreicht,
+    lastWeekProgressed,
+    guard,
+  };
+}
+
+// --- body_metrics ---
+
+recoveryRouter.get('/body-metrics', (req, res) => {
+  const rows = getDb()
+    .prepare('SELECT * FROM body_metrics WHERE user_id = ? ORDER BY date ASC')
+    .all(req.userId as number) as unknown as BodyMetricRow[];
+  res.json({ entries: rows });
+});
+
+recoveryRouter.post('/body-metrics', (req, res, next) => {
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const date = typeof b.date === 'string' && DATE_RE.test(b.date) ? b.date : todayISO();
+    const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
+    const schlafH = num(b.schlaf_h);
+    const hrvMs = num(b.hrv_ms);
+    const schritte = num(b.schritte);
+    const gewichtKg = num(b.gewicht_kg);
+    const kater = b.muskelkater == null || b.muskelkater === '' ? null : Number(b.muskelkater);
+    const quelle = b.quelle === 'watch' ? 'watch' : 'app';
+    if (schlafH != null && (!Number.isFinite(schlafH) || schlafH < 0 || schlafH > 24)) {
+      res.status(400).json({ error: 'schlaf_h muss 0–24 sein' });
+      return;
+    }
+    if (hrvMs != null && (!Number.isFinite(hrvMs) || hrvMs < 0 || hrvMs > 1000)) {
+      res.status(400).json({ error: 'hrv_ms muss 0–1000 sein' });
+      return;
+    }
+    if (schritte != null && (!Number.isInteger(schritte) || schritte < 0 || schritte > 200000)) {
+      res.status(400).json({ error: 'schritte muss eine ganze Zahl 0–200000 sein' });
+      return;
+    }
+    if (gewichtKg != null && (!Number.isFinite(gewichtKg) || gewichtKg < 20 || gewichtKg > 500)) {
+      res.status(400).json({ error: 'gewicht_kg muss 20–500 sein' });
+      return;
+    }
+    if (kater != null && (!Number.isInteger(kater) || kater < 0 || kater > 3)) {
+      res.status(400).json({ error: 'muskelkater muss eine ganze Zahl 0–3 sein' });
+      return;
+    }
+    const db = getDb();
+    const userId = req.userId as number;
+    // Upsert pro Tag: vorhandene Werte mergen (nur übergebene Felder ändern sich)
+    const existing = db.prepare('SELECT * FROM body_metrics WHERE user_id = ? AND date = ?').get(userId, date) as
+      | BodyMetricRow
+      | undefined;
+    const merged = {
+      schlaf_h: schlafH ?? existing?.schlaf_h ?? null,
+      hrv_ms: hrvMs ?? existing?.hrv_ms ?? null,
+      schritte: schritte ?? existing?.schritte ?? null,
+      gewicht_kg: gewichtKg ?? existing?.gewicht_kg ?? null,
+      muskelkater: kater ?? existing?.muskelkater ?? null,
+      quelle: existing?.quelle === 'watch' && quelle === 'app' ? 'watch' : quelle, // Watch-Daten nicht überschreiben
+    };
+    db.prepare(
+      `INSERT INTO body_metrics (user_id, date, schlaf_h, hrv_ms, schritte, gewicht_kg, muskelkater, quelle)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, date) DO UPDATE SET
+         schlaf_h = excluded.schlaf_h, hrv_ms = excluded.hrv_ms, schritte = excluded.schritte,
+         gewicht_kg = excluded.gewicht_kg, muskelkater = excluded.muskelkater, quelle = excluded.quelle,
+         created_at = datetime('now')`,
+    ).run(userId, date, merged.schlaf_h, merged.hrv_ms, merged.schritte, merged.gewicht_kg, merged.muskelkater, merged.quelle);
+    const row = db.prepare('SELECT * FROM body_metrics WHERE user_id = ? AND date = ?').get(userId, date);
+    res.status(201).json({ entry: row });
+  } catch (err) {
+    next(err);
+  }
+});
+
+recoveryRouter.delete('/body-metrics/:date', (req, res) => {
+  if (!DATE_RE.test(req.params.date ?? '')) {
+    res.status(400).json({ error: 'ungültiges Datum' });
+    return;
+  }
+  const info = getDb()
+    .prepare('DELETE FROM body_metrics WHERE user_id = ? AND date = ?')
+    .run(req.userId as number, req.params.date);
+  if (Number(info.changes) === 0) {
+    res.status(404).json({ error: 'Eintrag nicht gefunden' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+// --- Adaptations-Status (Dashboard: ACWR, Ø-Werte, Guardrails, Deload-Vorschau) ---
+
+recoveryRouter.get('/status', (req, res, next) => {
+  try {
+    const db = getDb();
+    const userId = req.userId as number;
+    const today = todayISO();
+    const input = adaptationInput(db, userId, today);
+    const currentWeek = db
+      .prepare('SELECT * FROM plan_weeks WHERE user_id = ? AND week_start = ?')
+      .get(userId, input.weekStart) as PlanWeekRow | undefined;
+    // Vorschau: komplettes updateWeek-Ergebnis für die laufende Woche
+    const preview = updateWeek({
+      woche: input.woche,
+      dailyLoads: input.dailyLoads,
+      rpeAvg: input.rpeAvg,
+      schlafAvg: input.schlafAvg,
+      katerAvg: input.katerAvg,
+      zieleZweiWochenErreicht: input.zieleZweiWochenErreicht,
+      lastWeekProgressed: input.lastWeekProgressed,
+      params: input.params,
+      wochenAlt: input.wochenAlt,
+    });
+    const locks = db
+      .prepare(
+        `SELECT l.exercise_id, l.reason, l.created_at, e.name FROM exercise_locks l
+         JOIN exercises e ON e.id = l.exercise_id WHERE l.user_id = ? ORDER BY l.created_at`,
+      )
+      .all(userId);
+    const bodyToday = db.prepare('SELECT * FROM body_metrics WHERE user_id = ? AND date = ?').get(userId, today) as
+      | BodyMetricRow
+      | undefined;
+    res.json({
+      today,
+      weekStart: input.weekStart,
+      woche: input.woche,
+      acute: input.acute,
+      chronic: input.chronic,
+      acwr: input.acwr,
+      rpeAvg: input.rpeAvg,
+      schlafAvg: input.schlafAvg,
+      hrvAvg: input.hrvAvg,
+      schritteAvg: input.schritteAvg,
+      katerAvg: input.katerAvg,
+      zieleZweiWochenErreicht: input.zieleZweiWochenErreicht,
+      params: input.params,
+      guard: input.guard,
+      currentWeek: currentWeek ?? null,
+      preview,
+      locks,
+      bodyToday: bodyToday ?? null,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Wochen-Update ausführen (einmal pro Woche, idempotent pro week_start) ---
+
+recoveryRouter.post('/week-update', (req, res, next) => {
+  try {
+    const db = getDb();
+    const userId = req.userId as number;
+    const today = todayISO();
+    const input = adaptationInput(db, userId, today);
+
+    const existing = db
+      .prepare('SELECT * FROM plan_weeks WHERE user_id = ? AND week_start = ?')
+      .get(userId, input.weekStart) as PlanWeekRow | undefined;
+    if (existing) {
+      const params = db.prepare('SELECT * FROM user_params WHERE user_id = ?').get(userId);
+      res.json({ week: existing, params, decision: JSON.parse(existing.decision || '{}'), alreadyApplied: true });
+      return;
+    }
+
+    const decision = updateWeek({
+      woche: input.woche,
+      dailyLoads: input.dailyLoads,
+      rpeAvg: input.rpeAvg,
+      schlafAvg: input.schlafAvg,
+      katerAvg: input.katerAvg,
+      zieleZweiWochenErreicht: input.zieleZweiWochenErreicht,
+      lastWeekProgressed: input.lastWeekProgressed,
+      params: input.params,
+      wochenAlt: input.wochenAlt,
+    });
+
+    db.prepare(
+      `INSERT INTO plan_weeks (user_id, week_start, woche, phase, volume_factor, acwr, reasons, decision, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aktiv')`,
+    ).run(
+      userId,
+      input.weekStart,
+      decision.woche,
+      decision.phase,
+      decision.volumeFactor,
+      decision.acwr,
+      JSON.stringify(decision.reasons),
+      JSON.stringify(decision),
+    );
+    const week = db
+      .prepare('SELECT * FROM plan_weeks WHERE user_id = ? AND week_start = ?')
+      .get(userId, input.weekStart) as unknown as PlanWeekRow;
+
+    // Mitlernende Schicht (Spec §5.3): user_params aus den letzten 4–8 Wochen-Entscheidungen
+    const historyRows = db
+      .prepare('SELECT decision, phase FROM plan_weeks WHERE user_id = ? ORDER BY woche DESC LIMIT 8')
+      .all(userId) as { decision: string; phase: string }[];
+    const history = historyRows
+      .map((r) => {
+        try {
+          const d = JSON.parse(r.decision || '{}');
+          return { zieleErreicht: d.progressed === true, acwr: d.acwr ?? null, rpeAvg: d.rpeAvg ?? null, deload: r.phase === 'deload' };
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .reverse() as { zieleErreicht: boolean; acwr: number | null; rpeAvg: number | null; deload: boolean }[];
+    const learned = learnUserParams(history, decision.paramsNeu);
+    db.prepare(
+      `INSERT INTO user_params (user_id, progressionsrate, acwr_hoch, rpe_limit, updated_at)
+       VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(user_id) DO UPDATE SET
+         progressionsrate = excluded.progressionsrate, acwr_hoch = excluded.acwr_hoch,
+         rpe_limit = excluded.rpe_limit, updated_at = datetime('now')`,
+    ).run(userId, learned.progressionsrate, learned.acwr_hoch, learned.rpe_limit);
+    const params = db.prepare('SELECT * FROM user_params WHERE user_id = ?').get(userId);
+
+    res.status(201).json({ week, params, decision, alreadyApplied: false });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- exercise_locks (Guardrail Spec §5.4: Schmerzen -> Übung sperren) ---
+
+recoveryRouter.get('/locks', (req, res) => {
+  const rows = getDb()
+    .prepare(
+      `SELECT l.exercise_id, l.reason, l.created_at, e.name FROM exercise_locks l
+       JOIN exercises e ON e.id = l.exercise_id WHERE l.user_id = ? ORDER BY l.created_at`,
+    )
+    .all(req.userId as number);
+  res.json({ locks: rows });
+});
+
+recoveryRouter.post('/locks', (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const exerciseId = String(b.exercise_id ?? '');
+  const reason = typeof b.reason === 'string' && b.reason.trim() ? b.reason.trim().slice(0, 200) : 'Schmerzen/Verletzung';
+  const db = getDb();
+  if (!exerciseId || !db.prepare('SELECT id FROM exercises WHERE id = ?').get(exerciseId)) {
+    res.status(400).json({ error: 'Unbekannte exercise_id' });
+    return;
+  }
+  db.prepare('INSERT OR REPLACE INTO exercise_locks (user_id, exercise_id, reason, created_at) VALUES (?, ?, ?, datetime(\'now\'))').run(
+    req.userId as number,
+    exerciseId,
+    reason,
+  );
+  const locks = db
+    .prepare(
+      `SELECT l.exercise_id, l.reason, l.created_at, e.name FROM exercise_locks l
+       JOIN exercises e ON e.id = l.exercise_id WHERE l.user_id = ? ORDER BY l.created_at`,
+    )
+    .all(req.userId as number);
+  res.status(201).json({ locks });
+});
+
+recoveryRouter.delete('/locks/:exerciseId', (req, res) => {
+  const info = getDb()
+    .prepare('DELETE FROM exercise_locks WHERE user_id = ? AND exercise_id = ?')
+    .run(req.userId as number, req.params.exerciseId ?? '');
+  if (Number(info.changes) === 0) {
+    res.status(404).json({ error: 'Sperre nicht gefunden' });
+    return;
+  }
+  res.json({ ok: true });
+});

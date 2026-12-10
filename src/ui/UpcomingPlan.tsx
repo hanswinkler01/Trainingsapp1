@@ -168,7 +168,7 @@ function DayPlan({ date }: { date: string }) {
                   </span>
                 )}
                 <span className="block text-[11px] text-base-content/50">
-                  {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.default_sets}×{ex.target_reps}
+                  {EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · {ex.sets ?? ex.default_sets}×{ex.target_reps}
                 </span>
                 <ExerciseDetailsPanel exerciseId={ex.id} />
               </span>

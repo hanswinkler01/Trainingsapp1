@@ -458,3 +458,337 @@ export function applyStoredOrder(items, orderRows) {
     return 0;
   });
 }
+
+// ============================================================================
+// 9. ADAPTATION — mitlernender Algorithmus (Spec §4–5: ACWR, Deload, Double
+//    Progression, Guardrails, user_params-Lernen). Reine Funktionen + dünne
+//    SQL-Leseadapter (workout_logs / body_metrics / user_params / plan_weeks).
+// ============================================================================
+
+const clampNum = (v, min, max) => Math.min(max, Math.max(min, v));
+
+/** ISO-Datum (yyyy-mm-dd) um n Tage verschieben — ohne Zeitzonen-Falle. */
+export function shiftDateISO(dateISO, days) {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${dt.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Montag der Woche eines ISO-Datums (yyyy-mm-dd). */
+export function mondayOfISO(dateISO) {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return shiftDateISO(dateISO, -((dt.getDay() + 6) % 7));
+}
+
+/** 1-basierte Wochennummer seit Startdatum (created_at), heute = Woche 1. */
+export function weekIndexOf(createdAtISO, todayISO) {
+  const a = new Date(String(createdAtISO).slice(0, 10) + 'T12:00:00').getTime();
+  const b = new Date(todayISO + 'T12:00:00').getTime();
+  return Math.max(1, Math.floor((b - a) / (7 * 24 * 60 * 60 * 1000)) + 1);
+}
+
+// --- 9.1 Kernformeln (Spec §4) ---
+
+/** RIR → RPE: rpe = 10 - rir (rir null -> null, nicht erfasst). */
+export function rirToRpe(rir) {
+  return rir == null ? null : 10 - Number(rir);
+}
+
+/** Geschätztes 1RM nach Brzycki: e1rm = gewicht * 36 / (37 - wdh), gültig bis ca. 10 Wdh. */
+export function brzycki1RM(weightKg, reps) {
+  if (reps <= 0 || reps > CFG.ADAPTATION.brzyckiMaxReps) return weightKg;
+  return (weightKg * 36) / (37 - reps);
+}
+
+/**
+ * Satzbelastung Kraft: satz_load = gewicht * wdh * rpe / 10.
+ * RIR nicht erfasst (null) -> RPE 10 annehmen (konservativ, Satz bis zum Versagen).
+ * set: { weightKg|weight_kg, reps, rir }
+ */
+export function setLoad(set) {
+  const weight = Number(set.weightKg ?? set.weight_kg ?? 0);
+  const reps = Number(set.reps ?? 0);
+  const rpe = rirToRpe(set.rir) ?? 10;
+  return (weight * reps * rpe) / 10;
+}
+
+/** Session-Belastung Kraft: Summe aller satz_load. */
+export function sessionLoad(sets) {
+  return (sets ?? []).reduce((sum, s) => sum + setLoad(s), 0);
+}
+
+/** Cardio-TRIMP: dauer_min * (hf_avg - hf_ruhe) / (hf_max - hf_ruhe). */
+export function trimpLoad(dauerMin, hfAvg, hfRuhe, hfMax) {
+  const den = hfMax - hfRuhe;
+  if (den <= 0 || hfAvg == null || dauerMin <= 0) return 0;
+  return (dauerMin * (hfAvg - hfRuhe)) / den;
+}
+
+/** Mobility: dauer_min * 2 (eigener Topf, niedrige Intensität). */
+export function mobilityLoad(dauerMin) {
+  return dauerMin * CFG.ADAPTATION.mobilityLoadPerMin;
+}
+
+/**
+ * ACWR aus chronologischen Tageslasten (älteste zuerst, Resttage = 0):
+ * Acute = Summe letzte 7 Tage; Chronic = Ø letzte 28 Tage als Wochenlast (× 7);
+ * in den ersten 4 Wochen (weniger als 28 Tage) ist Chronic = bisheriger Tages-Ø × 7.
+ * acwr = acute / chronic (null, wenn noch keine Belastung geloggt).
+ */
+export function acwrFromDailyLoads(dailyLoads) {
+  const n = dailyLoads.length;
+  if (n === 0) return { acute: 0, chronic: 0, acwr: null };
+  const acute = dailyLoads.slice(-CFG.ADAPTATION.acuteDays).reduce((a, b) => a + b, 0);
+  const window = dailyLoads.slice(-CFG.ADAPTATION.chronicDays); // < 28 Tage -> alle bisherigen
+  const chronicDaily = window.reduce((a, b) => a + b, 0) / window.length;
+  const chronic = chronicDaily * 7;
+  return { acute, chronic, acwr: chronic > 0 ? acute / chronic : null };
+}
+
+// --- 9.2 Double Progression + Guardrails (Spec §5.1, §5.4) ---
+
+/**
+ * Guardrails für eine Steigerung (immer zuerst, Spec §5.4):
+ * - ACWR > acwr_hoch -> nie steigern (und nie 2 Wochen in Folge bei ACWR > 1,3,
+ *   wird über lastWeekProgressed abgebildet)
+ * - Neueinsteiger (erste 2 Wochen) + Muskelkater-Ø > 1 -> keine Steigerung
+ * Rückgabe: { allow, reasons }
+ */
+export function progressionGuards({ acwr, params, wochenAlt, katerAvg, lastWeekProgressed = false }) {
+  const reasons = [];
+  if (acwr != null && acwr > params.acwr_hoch) {
+    reasons.push(`ACWR ${acwr.toFixed(2)} > ${params.acwr_hoch} — nie steigern bei ACWR > 1,3`);
+  }
+  if (lastWeekProgressed && acwr != null && acwr > params.acwr_hoch) {
+    reasons.push('nie zwei aufeinanderfolgende Wochen steigern bei ACWR > 1,3');
+  }
+  if (wochenAlt < CFG.ADAPTATION.newUserWeeks && katerAvg != null && katerAvg > CFG.ADAPTATION.newUserKaterMax) {
+    reasons.push(`Neueinsteiger: erste ${CFG.ADAPTATION.newUserWeeks} Wochen keine Steigerung bei Muskelkater > ${CFG.ADAPTATION.newUserKaterMax}`);
+  }
+  return { allow: reasons.length === 0, reasons };
+}
+
+/**
+ * Double Progression nach einer Übungseinheit (Spec §5.1):
+ * alle Sätze im Wdh-Bereich [wdhMin, wdhMax] UND rir <= rirZiel (rir null gilt als ok)
+ * -> gewichtNeu = gewicht * (1 + progressionsrate), Wdh zurück auf wdhMin.
+ * Sonst Gewicht halten. Guardrails (allow=false) -> blockiert, Gewicht halten.
+ */
+export function doubleProgression({ sets, wdhMin, wdhMax, rirZiel, gewicht, progressionsrate, guard }) {
+  const g = guard ?? { allow: true, reasons: [] };
+  if (!g.allow) {
+    return { action: 'blocked', reasons: g.reasons ?? [], gewichtNeu: gewicht, wdhNeu: wdhMax };
+  }
+  const inRange = sets.length > 0 && sets.every((s) => s.reps >= wdhMin && s.reps <= wdhMax);
+  const rirOk = sets.every((s) => s.rir == null || s.rir <= rirZiel);
+  if (inRange && rirOk) {
+    return {
+      action: 'progress',
+      gewichtNeu: gewicht * (1 + progressionsrate),
+      wdhNeu: wdhMin,
+      reasons: [`Alle ${sets.length} Sätze im Bereich ${wdhMin}–${wdhMax} bei RIR ≤ ${rirZiel} — Gewicht × (1 + ${progressionsrate})`],
+    };
+  }
+  return { action: 'hold', gewichtNeu: gewicht, wdhNeu: wdhMax, reasons: ['Ziel noch nicht in allen Sätzen erreicht — Gewicht halten'] };
+}
+
+/**
+ * Guardrail Schmerzen/Verletzung (Spec §5.4): gesperrte Übungen werden entfernt,
+ * solange eine Sperre aktiv ist, wird das Volumen halbiert (painVolumeFactor).
+ * items: [{ id, sets, ... }]
+ */
+export function applyPainGuard(items, lockedExerciseIds) {
+  const locked = new Set((lockedExerciseIds ?? []).map(String));
+  const kept = items.filter((it) => !locked.has(String(it.id)));
+  const volumeFactor = locked.size > 0 ? CFG.ADAPTATION.painVolumeFactor : 1;
+  const out = kept.map((it) => (volumeFactor < 1 ? { ...it, sets: Math.max(1, Math.round((it.sets ?? 1) * volumeFactor)) } : { ...it }));
+  return { items: out, lockedIds: [...locked], volumeFactor };
+}
+
+// --- 9.3 Wochen-Update (Spec §5.2) + Mitlernen (Spec §5.3) ---
+
+/**
+ * Wochen-Update (einmal pro abgeschlossener Woche, Spec §5.2).
+ * input: {
+ *   woche,               // 1-basierte Wochennummer
+ *   dailyLoads,          // chronologische Tageslasten (letzte 28+ Tage, Resttage 0)
+ *   rpeAvg,              // Ø RPE diese Woche (null = keine Logs)
+ *   schlafAvg,           // Ø Schlaf diese Woche in h (null = keine Daten)
+ *   katerAvg,            // Ø Muskelkater diese Woche 0–3 (null = keine Daten)
+ *   zieleZweiWochenErreicht, // boolean — 2 Wochen in Folge Ziele erreicht
+ *   lastWeekProgressed,  // boolean — letzte Woche gesteigert (Guardrail ACWR > 1,3)
+ *   params,              // { progressionsrate, acwr_hoch, rpe_limit }
+ *   wochenAlt,           // Wochen seit Registrierung (Guardrail Neueinsteiger)
+ * }
+ * Rückgabe: { woche, phase: 'aufbau'|'deload', volumeFactor, acwr, acute, chronic,
+ *             rpeAvg, schlafAvg, katerAvg, reasons, progressed, paramsNeu }
+ */
+export function updateWeek(input) {
+  const p = input.params;
+  const { acute, chronic, acwr: acwrVal } = acwrFromDailyLoads(input.dailyLoads ?? []);
+  const A = CFG.ADAPTATION;
+
+  const reasons = [];
+  let deload = false;
+  if (acwrVal != null && acwrVal > p.acwr_hoch) {
+    deload = true;
+    reasons.push(`ACWR ${acwrVal.toFixed(2)} > ${p.acwr_hoch} (Überlastung)`);
+  }
+  if (input.rpeAvg != null && input.rpeAvg > p.rpe_limit) {
+    deload = true;
+    reasons.push(`RPE-Ø ${input.rpeAvg.toFixed(1)} > ${p.rpe_limit}`);
+  }
+  if (input.schlafAvg != null && input.schlafAvg < A.schlafMinH) {
+    deload = true;
+    reasons.push(`Schlaf-Ø ${input.schlafAvg.toFixed(1)} h < ${A.schlafMinH} h`);
+  }
+  if (input.katerAvg != null && input.katerAvg > A.katerMaxAvg) {
+    deload = true;
+    reasons.push(`Muskelkater-Ø ${input.katerAvg.toFixed(1)} > ${A.katerMaxAvg}`);
+  }
+  if (input.woche % A.deloadEveryNWeeks === 0) {
+    deload = true;
+    reasons.push(`Jede ${A.deloadEveryNWeeks}. Woche — 3+1-Periodisierung (immer Deload)`);
+  }
+
+  // progressionsrate mitlernen (Spec §5.2 + §5.3)
+  let progressionsrate = p.progressionsrate;
+  const isNew = input.wochenAlt < A.newUserWeeks;
+  if (isNew) {
+    progressionsrate = A.progressionsrate.newUser; // Neueinsteiger starten bei 0,015 (keine Steigerung in den ersten 2 Wochen)
+  }
+  const sweet = acwrVal != null && acwrVal >= A.sweetSpot[0] && acwrVal <= A.sweetSpot[1];
+  const guard = progressionGuards({ acwr: acwrVal, params: p, wochenAlt: input.wochenAlt, katerAvg: input.katerAvg, lastWeekProgressed: input.lastWeekProgressed });
+  let progressed = false;
+  if (!isNew && !deload && input.zieleZweiWochenErreicht && sweet && guard.allow) {
+    progressionsrate = clampNum(progressionsrate * A.progressionsrate.learnFactor, A.progressionsrate.min, A.progressionsrate.max);
+    progressed = progressionsrate > p.progressionsrate;
+  }
+  if (deload) {
+    progressionsrate = clampNum(progressionsrate * A.progressionsrate.deloadFactor, A.progressionsrate.min, A.progressionsrate.max); // §5.3: sinkt bei Deload
+  }
+
+  return {
+    woche: input.woche,
+    phase: deload ? 'deload' : 'aufbau',
+    volumeFactor: deload ? A.deloadVolumeFactor : 1,
+    acwr: acwrVal,
+    acute,
+    chronic,
+    rpeAvg: input.rpeAvg ?? null,
+    schlafAvg: input.schlafAvg ?? null,
+    katerAvg: input.katerAvg ?? null,
+    reasons,
+    progressed,
+    paramsNeu: { ...p, progressionsrate },
+  };
+}
+
+/**
+ * Mitlernende Schicht (Spec §5.3): user_params aus den letzten 4–8 Wochen.
+ * weekHistory: chronologisch [{ zieleErreicht, acwr, rpeAvg, deload }].
+ * - progressionsrate steigt bei 2+ erfolgreichen Wochen, sinkt bei Deload
+ * - persönliche Schwellen acwr_hoch / rpe_limit = gleitende Mittel der Werte,
+ *   bei denen der Nutzer "abbiegt" (Deload ausgelöst); ohne Daten: Default behalten
+ */
+export function learnUserParams(weekHistory, params) {
+  const A = CFG.ADAPTATION;
+  const weeks = (weekHistory ?? []).slice(-A.learnWeeks[1]);
+  if (weeks.length === 0) return { ...params };
+  const successes = weeks.filter((w) => w.zieleErreicht).length;
+  let progressionsrate = params.progressionsrate;
+  if (successes >= 2) {
+    progressionsrate = clampNum(progressionsrate * A.progressionsrate.learnSuccessFactor, A.progressionsrate.min, A.progressionsrate.max);
+  }
+  if (weeks.some((w) => w.deload)) {
+    progressionsrate = clampNum(progressionsrate * A.progressionsrate.deloadFactor, A.progressionsrate.min, A.progressionsrate.max);
+  }
+  const bendAcwr = weeks.filter((w) => w.deload && w.acwr != null).map((w) => w.acwr);
+  const acwr_hoch =
+    bendAcwr.length > 0 ? clampNum(bendAcwr.reduce((a, b) => a + b, 0) / bendAcwr.length, 1.0, 1.6) : params.acwr_hoch;
+  const bendRpe = weeks.filter((w) => w.deload && w.rpeAvg != null).map((w) => w.rpeAvg);
+  const rpe_limit =
+    bendRpe.length > 0 ? clampNum(bendRpe.reduce((a, b) => a + b, 0) / bendRpe.length, 7, 10) : params.rpe_limit;
+  return { ...params, progressionsrate, acwr_hoch, rpe_limit };
+}
+
+// --- 9.4 SQL-Leseadapter (db = node:sqlite DatabaseSync) ---
+
+/**
+ * Tages-Belastungen (Kraft-Satzloads, Resttage = 0) für die letzten `days`
+ * Kalendertage bis `todayISO`, chronologisch (älteste zuerst).
+ * Cardio/Mobility fließen ab V2 über dauer_min/hf_avg in logs dazu.
+ */
+export function dailyLoads(db, userId, days, todayISO) {
+  const start = shiftDateISO(todayISO, -(days - 1));
+  const rows = db
+    .prepare('SELECT date, weight_kg, reps, rir FROM workout_logs WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date')
+    .all(userId, start, todayISO);
+  const byDate = new Map();
+  for (const r of rows) {
+    byDate.set(r.date, (byDate.get(r.date) ?? 0) + setLoad({ weight_kg: r.weight_kg, reps: r.reps, rir: r.rir }));
+  }
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = shiftDateISO(todayISO, -i);
+    out.push(byDate.get(d) ?? 0);
+  }
+  return out;
+}
+
+/** Ø RPE der Logs seit fromISO (rpe-Spalte, sonst 10 - rir); null ohne Logs. */
+export function rpeAvgFromLogs(db, userId, fromISO, toISO) {
+  const rows = db
+    .prepare('SELECT rir FROM workout_logs WHERE user_id = ? AND date >= ? AND date <= ? AND rir IS NOT NULL')
+    .all(userId, fromISO, toISO);
+  if (rows.length === 0) return null;
+  const sum = rows.reduce((a, r) => a + (rirToRpe(r.rir) ?? 0), 0);
+  return sum / rows.length;
+}
+
+/** Ø-Werte der body_metrics seit fromISO (bis toISO): { schlafAvg, hrvAvg, schritteAvg, katerAvg } — null je Feld ohne Daten. */
+export function bodyAverages(db, userId, fromISO, toISO) {
+  const rows = db
+    .prepare('SELECT schlaf_h, hrv_ms, schritte, muskelkater FROM body_metrics WHERE user_id = ? AND date >= ? AND date <= ?')
+    .all(userId, fromISO, toISO);
+  const avg = (key) => {
+    const vals = rows.map((r) => r[key]).filter((v) => v != null);
+    return vals.length === 0 ? null : vals.reduce((a, b) => a + Number(b), 0) / vals.length;
+  };
+  return { schlafAvg: avg('schlaf_h'), hrvAvg: avg('hrv_ms'), schritteAvg: avg('schritte'), katerAvg: avg('muskelkater') };
+}
+
+/** user_params-Zeile des Users — legt Defaults an, falls noch nicht vorhanden (Spec §3). */
+export function ensureUserParams(db, userId) {
+  const row = db.prepare('SELECT * FROM user_params WHERE user_id = ?').get(userId);
+  if (row) return row;
+  db.prepare('INSERT INTO user_params (user_id) VALUES (?)').run(userId);
+  return db.prepare('SELECT * FROM user_params WHERE user_id = ?').get(userId);
+}
+
+/**
+ * Zielerreichung einer Woche (Spec §5.2 "Ziele erreicht"): Anteil der geloggten
+ * Sätze im Wdh-Zielbereich der Übung mit rir <= Ziel-RIR. erreicht = Anteil >= 0,8
+ * und mindestens 3 Sätze (sonst nicht bewertbar).
+ */
+export function goalAttainment(db, userId, fromISO, toISO) {
+  const rows = db
+    .prepare(
+      `SELECT w.reps, w.rir, e.target_reps, e.target_rir FROM workout_logs w
+       JOIN exercises e ON e.id = w.exercise_id
+       WHERE w.user_id = ? AND w.date >= ? AND w.date <= ?`,
+    )
+    .all(userId, fromISO, toISO);
+  if (rows.length === 0) return { sets: 0, successRatio: null, erreicht: false };
+  let ok = 0;
+  for (const r of rows) {
+    const [lo, hi] = parseRepsRange(r.target_reps);
+    const rirZiel = r.target_rir ?? 2;
+    if (r.reps >= lo && r.reps <= hi && (r.rir == null || r.rir <= rirZiel)) ok++;
+  }
+  const successRatio = ok / rows.length;
+  return { sets: rows.length, successRatio, erreicht: rows.length >= 3 && successRatio >= 0.8 };
+}

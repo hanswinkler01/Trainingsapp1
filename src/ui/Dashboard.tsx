@@ -11,6 +11,7 @@ import {
 } from '../api';
 import { estimateExerciseMinutes, epley1RM, LIFT_EXERCISE_IDS, percentileOf } from '../../shared/algorithm.js';
 import { ProgressBar } from './ProgressBar';
+import { RecoveryPanel } from './RecoveryPanel';
 import { IconFlame, IconUser, IconDumbbell } from './icons';
 
 const LIFT_LABELS: Record<string, string> = { Bench: 'Bankdrücken', Squat: 'Kniebeuge', Deadlift: 'Kreuzheben' };
@@ -156,13 +157,13 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
   const todayWorkout = useMemo(() => {
     const groups = [...new Set(workout.slice(0, 6).map((e) => e.muscle_group))];
     const label = schedule?.today.isTrainingDay === false ? 'Ruhetag' : groups.length > 1 ? 'Ganzkörper' : (groups[0] ?? 'Training');
-    const minutes = workout.reduce((sum, ex) => sum + estimateExerciseMinutes(ex, ex.default_sets), 0);
+    const minutes = workout.reduce((sum, ex) => sum + estimateExerciseMinutes(ex, ex.sets ?? ex.default_sets), 0);
     const h = Math.floor(minutes / 60);
     const m = Math.round(minutes % 60);
     return {
       label,
       dauer: h > 0 ? `${h}:${String(m).padStart(2, '0')} Stunden` : `${m} Minuten`,
-      sets: workout.reduce((s, e) => s + e.default_sets, 0),
+      sets: workout.reduce((s, e) => s + (e.sets ?? e.default_sets), 0),
     };
   }, [workout, schedule]);
 
@@ -262,6 +263,9 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           {isTrainingToday ? 'Training anzeigen' : 'Training verschieben'}
         </button>
       </section>
+
+      {/* Check-in (Schlaf/Muskelkater) + Belastungssteuerung (ACWR, Wochen-Update) — Spec §5.2 */}
+      <RecoveryPanel />
 
       {/* Mini-Charts */}
       <section className="grid grid-cols-2 gap-3">

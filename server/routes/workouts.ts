@@ -1,6 +1,22 @@
 import { Router } from 'express';
 import { getDb } from '../db.ts';
-import { todayRecommendation, recommendForToday, lastSetsForExercise, applyStoredOrder } from '../../shared/algorithm.js';
+import {
+  todayRecommendation,
+  recommendForToday,
+  lastSetsForExercise,
+  applyStoredOrder,
+  applyPainGuard,
+  acwrFromDailyLoads,
+  bodyAverages,
+  dailyLoads,
+  doubleProgression,
+  ensureUserParams,
+  mondayOfISO,
+  parseRepsRange,
+  progressionGuards,
+  shiftDateISO,
+  weekIndexOf,
+} from '../../shared/algorithm.js';
 import { CFG } from '../../shared/config.ts';
 import { equipmentFilter, selectedEquipment } from './equipment.ts';
 import { todayISO } from './weight.ts';
@@ -16,7 +32,9 @@ const wdOf = (date: string): number => (new Date(date + 'T12:00:00').getDay() + 
  *                                               Equipment des Users, mit Gewichts-Empfehlung (T6)
  *                                               und angewendeten Übungs-Tauschs (swaps) — Vorschau kommender Trainings
  * GET    /api/workouts/recommendation/:exId   — Empfehlung für eine einzelne Übung
- * POST   /api/workouts/logs                   — einen absolvierten Satz speichern (T2, Upsert pro Satz)
+ * POST   /api/workouts/logs                   — einen absolvierten Satz speichern (T2, Upsert pro Satz);
+ *                                               Antwort enthält zusätzlich `progression` (Double
+ *                                               Progression nach jedem Log, Spec §5.1 + Guardrails §5.4)
  * DELETE /api/workouts/logs/:id               — Satz-Log löschen (nur eigener)
  * GET    /api/workouts/logs?date=yyyy-mm-dd   — Sätze eines Tages (mit Übungsname);
  *                                               ohne date: letzte 200 + totalDates (COUNT DISTINCT date)
@@ -196,8 +214,31 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
       ? { exercise_id: s.to_exercise, position: r.position }
       : r;
   });
-  const ordered = applyStoredOrder(result as { id: string }[], swapPos) as unknown[];
-  return { date, label, isTrainingDay, exercises: ordered, swaps, drops };
+  const ordered = applyStoredOrder(result as { id: string }[], swapPos) as Record<string, unknown>[];
+  // Wochen-Phase (plan_weeks, Spec §5.2): Deload-Woche -> Volumen × volume_factor auf
+  // die Sätze der Übungen rechnen. Guardrail Schmerzen (exercise_locks, Spec §5.4):
+  // gesperrte Übungen fallen raus, solange eine Sperre aktiv ist, Volumen halbieren.
+  const weekStart = mondayOfISO(date);
+  const pw = db
+    .prepare('SELECT phase, volume_factor FROM plan_weeks WHERE user_id = ? AND week_start = ?')
+    .get(userId, weekStart) as { phase: string; volume_factor: number } | undefined;
+  const weekVolumeFactor = Number(pw?.volume_factor ?? 1);
+  const lockRows = db.prepare('SELECT exercise_id FROM exercise_locks WHERE user_id = ?').all(userId) as { exercise_id: string }[];
+  const guarded = applyPainGuard(
+    ordered.map((e) => ({ ...e, sets: Math.max(1, Math.round(Number(e.default_sets ?? 3) * weekVolumeFactor)) })),
+    lockRows.map((l) => l.exercise_id),
+  );
+  return {
+    date,
+    label,
+    isTrainingDay,
+    exercises: guarded.items,
+    swaps,
+    drops,
+    phase: pw?.phase ?? 'aufbau',
+    volumeFactor: weekVolumeFactor * guarded.volumeFactor,
+    lockedIds: guarded.lockedIds,
+  };
 }
 
 workoutsRouter.get('/today', (req, res) => {
@@ -261,7 +302,35 @@ workoutsRouter.post('/logs', (req, res) => {
   const row = db
     .prepare('SELECT * FROM workout_logs WHERE user_id = ? AND date = ? AND exercise_id = ? AND set_index = ?')
     .get(req.userId as number, date, exerciseId, setIndex);
-  res.status(201).json({ log: row });
+  // Spec §5.1: Double Progression nach jedem Log — alle Sätze dieser Übung an diesem Tag
+  // im Wdh-Bereich UND rir <= rirZiel -> gewichtNeu = gewicht * (1 + progressionsrate),
+  // Wdh zurück auf wdh_min. Guardrails zuerst (Spec §5.4): ACWR > acwr_hoch / Neueinsteiger
+  // mit Muskelkater -> nie steigern.
+  const exRow = db.prepare('SELECT target_reps, target_rir FROM exercises WHERE id = ?').get(exerciseId) as {
+    target_reps: string;
+    target_rir: number;
+  };
+  const [wdhMin, wdhMax] = parseRepsRange(exRow.target_reps);
+  const setRows = db
+    .prepare('SELECT weight_kg, reps, rir FROM workout_logs WHERE user_id = ? AND date = ? AND exercise_id = ? ORDER BY set_index')
+    .all(req.userId as number, date, exerciseId) as { weight_kg: number; reps: number; rir: number | null }[];
+  const params = ensureUserParams(db, req.userId as number) as { progressionsrate: number; acwr_hoch: number; rpe_limit: number };
+  const userRow = db.prepare('SELECT created_at FROM users WHERE id = ?').get(req.userId as number) as { created_at: string };
+  const wochenAlt = weekIndexOf(userRow.created_at, date);
+  const acwrVal = acwrFromDailyLoads(dailyLoads(db, req.userId as number, 28, date)).acwr;
+  const katerAvg = bodyAverages(db, req.userId as number, shiftDateISO(date, -6), date).katerAvg;
+  const guard = progressionGuards({ acwr: acwrVal, params, wochenAlt, katerAvg });
+  const baseWeight = setRows.reduce((m, s) => Math.max(m, Number(s.weight_kg) || 0), 0);
+  const progression = doubleProgression({
+    sets: setRows.map((s) => ({ reps: s.reps, rir: s.rir })),
+    wdhMin,
+    wdhMax,
+    rirZiel: exRow.target_rir ?? 2,
+    gewicht: baseWeight,
+    progressionsrate: params.progressionsrate,
+    guard,
+  });
+  res.status(201).json({ log: row, progression });
 });
 
 // Satz-Log löschen (z. B. Häkchen in der App zurückgenommen) — nur eigene Logs

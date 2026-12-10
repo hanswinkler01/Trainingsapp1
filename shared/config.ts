@@ -105,4 +105,31 @@ export const CFG = {
       schritteAnrechnung: 0.6, // Schritte werden zu 60 % angerechnet (Spec N7)
     },
   },
+  // --- Adaptation / Wochen-Update (Spec §4–5: ACWR, Deload, Double Progression, Guardrails) ---
+  ADAPTATION: {
+    acuteDays: 7, // Acute = Summe Belastung letzte 7 Tage
+    chronicDays: 28, // Chronic = Ø letzte 28 Tage (erste 4 Wochen: Ø bisheriger Tage)
+    sweetSpot: [0.8, 1.3] as [number, number], // ACWR Sweet Spot; > 1,3 = Überlastung
+    deloadVolumeFactor: 0.8, // Deload: Volumen × 0,8
+    deloadEveryNWeeks: 4, // 3+1-Periodisierung: jede 4. Woche Deload, immer
+    schlafMinH: 6, // Deload, wenn Schlaf-Ø < 6 h
+    katerMaxAvg: 2, // Deload, wenn Muskelkater-Ø > 2
+    brzyckiMaxReps: 10, // Brzycki-e1RM gültig bis ca. 10 Wdh
+    mobilityLoadPerMin: 2, // Mobility: dauer_min × 2 (eigener Topf, niedrige Intensität)
+    hfRestDefault: 60, // Ruhe-HF (Fallback, wenn Alter unbekannt)
+    hfMaxFromAge: (age: number) => 220 - age, // maximale HF
+    progressionsrate: {
+      default: 0.025, // user_params-Default (Spec §3)
+      newUser: 0.015, // Neueinsteiger/Wiedereinsteiger starten hier (Spec §5.4)
+      min: 0.01,
+      max: 0.05,
+      learnFactor: 1.1, // × 1,1 bei 2 Wochen in Folge Ziele erreicht + ACWR im Sweet Spot
+      deloadFactor: 0.9, // sinkt bei Deload-Auslösung (Spec §5.3)
+      learnSuccessFactor: 1.05, // §5.3: steigt bei 2+ erfolgreichen Wochen (4–8-Wochen-Fenster)
+    },
+    newUserWeeks: 2, // erste 2 Wochen: keine Steigerung bei Muskelkater > 1
+    newUserKaterMax: 1,
+    learnWeeks: [4, 8] as [number, number], // 5.3: user_params aus den letzten 4–8 Wochen
+    painVolumeFactor: 0.5, // Guardrail Schmerzen: Volumen halbieren
+  },
 };
