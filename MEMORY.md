@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-09 ~23:20 CET · Branch `feat/app-core` · 26 Tests grün (3 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v21` · Live deployt & verifiziert (Bundle-Hash identisch lokal/produktiv)
+Stand: 2026-12-10 ~00:00 CET · Branch `feat/app-core` · 29 Tests grün (3 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v22` · Live deployt & verifiziert (Bundle-Hash identisch lokal/produktiv)
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -89,7 +89,10 @@ Stand: 2026-12-09 ~23:20 CET · Branch `feat/app-core` · 26 Tests grün (3 Date
 - **CSP verschärft**: `style-src 'self'` (kein 'unsafe-inline' mehr — ProgressBar ist natives `<progress>`), `connect-src` um `https://world.openfoodfacts.org` erweitert (Produktsuche war in prod durch CSP blockiert!).
 - **Express 5** (war 4): `app.get('/*splat')` statt `'*'`, `res.sendFile('index.html', { root: DIST_DIR })` (sendFile braucht in v5 explizit root). **Vite 7 + Vitest 4 + plugin-react 5**, `npm audit` = 0 vulnerabilities (vorher 6, alle dev-only). node:sqlite-Shim entfiel (Vite 7 kennt das Builtin).
 
+## OPL-Perzentile (Dez 2026, umgesetzt)
+- Quelle: konsolidierte OPL-Spiegel-CSV auf Hugging Face (`thonadyew/openpowerlifting.csv` → `openpowerlifting.zip`, ~168 MB; alte gitlab/teadur-URLs liefern 404). `scripts/fetch-openpowerlifting.sh` lädt + entpackt nach `data/` (gitignored), `scripts/analyze_opl.py` schreibt `public/opl-percentiles.json` (~6 KB): pro Lift (Bench/Squat/Deadlift) × Geschlecht (M/F) × 10kg-Gewichtsbucket {n, p50, p75, p90} aus Best3*Kg, nur Equipment='Raw', Buckets mit n<50 verworfen. 75 Buckets aus ~836 MB CSV.
+- UI: Dashboard-Karte „Maximalkraft" zeigt pro Lift (Bankdrücken/Kniebeuge/Kreuzheben) das beste e1RM aus den Logs + Perzentil-Badge (P25/P50/P75/P90) via `percentileOf()` in `shared/algorithm.js` (Fallback nächster Bucket); Tabelle kommt als `public/opl-percentiles.json` (~6 KB, im SW-Cache). Tests in `tests/algorithm.test.ts`.
+
 ## Offen / nächste Schritte
-- PR `feat/app-core` → `main` anlegen (design-mci/CD-Wechsel), falls gewünscht — noch offen
-- OPL-Perzentile ausführen: `scripts/fetch-openpowerlifting.sh` (Perzentil-Anzeige P50/P75/P90 war im gelöschten Progress-Screen vorbereitet — bei Bedarf neu aufsetzen)
+- PR `feat/app-core` → `main` anlegen (design-mci/CD-Wechsel) — siehe GitHub
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)

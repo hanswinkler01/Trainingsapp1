@@ -173,6 +173,15 @@ export interface WeightEntry {
   created_at: string;
 }
 
+/** OpenPowerlifting-Perzentile (public/opl-percentiles.json): lift -> sex -> 10kg-Bucket -> {n, p50, p75, p90}. */
+export interface OplPercentiles {
+  [lift: string]: {
+    [sex: string]: {
+      [bucket: string]: { n: number; p50: number; p75: number; p90: number };
+    };
+  };
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getToken();
   const res = await fetch(path, {

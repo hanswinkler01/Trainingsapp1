@@ -61,8 +61,10 @@ Die App ist eine Progressive Web App (`public/manifest.webmanifest` + `public/sw
 - `.github/workflows/ci.yml`: typecheck + tests + build bei jedem Push/PR
 - `.github/workflows/deploy.yml`: nur manueller Trigger (`workflow_dispatch`), rsync-Platzhalter — Secrets (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH`, `DEPLOY_SSH_KEY`) müssen im GitHub-Repo hinterlegt werden, bevor deployt wird
 
-## OpenPowerlifting-Perzentile
+## OpenPowerlifting-Perzentile (Kraftlevel)
 
-`scripts/fetch-openpowerlifting.sh` lädt den public-domain OPL-Datensatz und leitet
-Perzentil-Kurven (e1RM nach Körpergewicht) ab → `public/opl-percentiles.json`.
-Die App zeigt dann im Fortschritt „P50/P75/P90" je Kraftlevel an (Fallback: Standards).
+`scripts/fetch-openpowerlifting.sh` lädt den public-domain OPL-Datensatz (Spiegel auf
+Hugging Face, ~168 MB gezippt) und leitet Perzentil-Kurven ab → `public/opl-percentiles.json`
+(~6 KB: pro Lift × Geschlecht × 10-kg-Gewichtsbucket p50/p75/p90, nur Equipment „Raw").
+Das Dashboard zeigt in der Karte „Maximalkraft" pro Lift (Bankdrücken/Kniebeuge/Kreuzheben)
+dein bestes e1RM aus den Logs und das zugehörige Perzentil (P25–P90) im OPL-Vergleich.

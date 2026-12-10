@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Holt den OpenPowerlifting-Datensatz (public domain) und leitet Perzentil-Kurven ab.
-# Ergebnis landet in public/opl-percentiles.json — wird von strength.ts geladen.
-# Datenquelle: https://gitlab.com/openpowerlifting/opl-data (CSVs, public domain)
+# Holt den OpenPowerlifting-Datensatz (public domain, CC0) und leitet Perzentil-Kurven ab.
+# Ergebnis landet in public/opl-percentiles.json — wird von der App geladen (Dashboard Kraftlevel).
+#
+# Quelle: konsolidierte Spiegel-CSV auf Hugging Face (openpowerlifting.zip, ~168 MB,
+# eine Zeile pro Lifter mit Best3Squat/Bench/Deadlift). Die alten URLs (gitlab raw /
+# teadur GitHub) liefern 404 — siehe Commit-Historie.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p data
-curl -L -o data/opl.csv "https://raw.githubusercontent.com/teadur/openpowerlifting-dataset/main/openpowerlifting.csv" || \
-  curl -L -o data/opl.csv "https://gitlab.com/openpowerlifting/opl-data/-/raw/master/meet-data/opl.csv"
-python3 scripts/analyze_opl.py data/opl.csv public/opl-percentiles.json
+curl -sL --max-time 300 -o data/openpowerlifting.zip \
+  "https://huggingface.co/datasets/thonadyew/openpowerlifting.csv/resolve/main/openpowerlifting.zip"
+cd data && unzip -o -q openpowerlifting.zip && cd ..
+python3 scripts/analyze_opl.py data/openpowerlifting.csv public/opl-percentiles.json

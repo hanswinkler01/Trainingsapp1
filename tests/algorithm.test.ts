@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   lastSetsForExercise,
+  percentileOf,
   pickExercisesForDay,
   splitFor,
   parseRepsRange,
@@ -173,5 +174,30 @@ describe('pickExercisesForDay', () => {
   it('Push-Tag hat keine Bein-Übungen', () => {
     const day = pickExercisesForDay(lib, 'push', 0);
     expect(day.every((e) => ['chest', 'shoulders', 'arms'].includes(e.muscle_group))).toBe(true);
+  });
+});
+
+// OpenPowerlifting-Perzentile (public/opl-percentiles.json, Form: lift -> sex -> bucket)
+describe('percentileOf', () => {
+  const table = {
+    Bench: { M: { '80': { n: 1000, p50: 100, p75: 120, p90: 140 } } },
+  };
+
+  it('stuft nach p50/p75/p90 ein', () => {
+    expect(percentileOf('Bench', 'M', 150, 82, table)).toBe(90);
+    expect(percentileOf('Bench', 'M', 125, 82, table)).toBe(75);
+    expect(percentileOf('Bench', 'M', 110, 82, table)).toBe(50);
+    expect(percentileOf('Bench', 'M', 80, 82, table)).toBe(25);
+  });
+
+  it('fällt auf benachbarten Bucket zurück (82 kg -> Bucket 80)', () => {
+    expect(percentileOf('Bench', 'M', 110, 89, table)).toBe(50);
+  });
+
+  it('liefert null ohne Daten / ungültige Werte', () => {
+    expect(percentileOf('Squat', 'M', 100, 80, table)).toBeNull();
+    expect(percentileOf('Bench', 'M', 100, 0, table)).toBeNull();
+    expect(percentileOf('Bench', 'M', 0, 80, table)).toBeNull();
+    expect(percentileOf('Bench', 'M', 100, 80, null)).toBeNull();
   });
 });

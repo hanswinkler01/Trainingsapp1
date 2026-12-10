@@ -6,3 +6,4 @@ dist
 .DS_Store
 fitness.db
 fitness.db-*
+data/

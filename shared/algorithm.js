@@ -413,6 +413,35 @@ export function pickExercisesForDay(exercises, split, dayIndex = 0) {
 }
 
 /**
+ * Wettkampf-Lifts -> Übungs-IDs in der Datenbank (für die Kraftlevel-Anzeige).
+ * Pro Lift wird das höchste e1RM (Epley) über die zugehörigen Übungen ermittelt.
+ */
+export const LIFT_EXERCISE_IDS = {
+  Bench: ['barbell_bench', 'dumbbell_bench'],
+  Squat: ['barbell_squat'],
+  Deadlift: ['deadlift', 'romanian_deadlift'],
+};
+
+/**
+ * Perzentil des e1RM innerhalb der Körpergewichts-Klasse (OpenPowerlifting,
+ * public/opl-percentiles.json — Form: { lift: { sex: { bucket: { n, p50, p75, p90 } } } }).
+ * Liefert 25/50/75/90 oder null (keine Daten). bucket = Körpergewicht auf 10 kg gerundet;
+ * bei fehlendem Bucket wird der nächstkleinere genommen.
+ */
+export function percentileOf(lift, sex, e1rmKg, bodyweightKg, table) {
+  if (!table || bodyweightKg <= 0 || e1rmKg <= 0) return null;
+  const bySex = table[lift]?.[sex] ?? table[lift]?.M;
+  if (!bySex) return null;
+  const bucket = String(Math.floor(bodyweightKg / 10) * 10);
+  const entry = bySex[bucket] ?? bySex[String(Math.floor(bodyweightKg / 10) * 10 - 10)];
+  if (!entry) return null;
+  if (e1rmKg >= entry.p90) return 90;
+  if (e1rmKg >= entry.p75) return 75;
+  if (e1rmKg >= entry.p50) return 50;
+  return 25;
+}
+
+/**
  * Wendet eine gespeicherte Drag&Drop-Reihenfolge (workout_order: [{exercise_id, position}])
  * auf eine Übungsliste an. IDs ohne Eintrag behalten ihre bisherige relative Reihenfolge
  * und wandern ans Ende. Array.prototype.sort ist stabil -> Fallback-Reihenfolge bleibt.

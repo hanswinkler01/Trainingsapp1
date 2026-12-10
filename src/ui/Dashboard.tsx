@@ -3,14 +3,17 @@ import {
   api,
   todayISO,
   type NutritionSummary,
+  type OplPercentiles,
   type ProfileRow,
   type WorkoutEntry,
   type WorkoutLogRow,
   type ScheduleInfo,
 } from '../api';
-import { estimateExerciseMinutes } from '../../shared/algorithm.js';
+import { estimateExerciseMinutes, epley1RM, LIFT_EXERCISE_IDS, percentileOf } from '../../shared/algorithm.js';
 import { ProgressBar } from './ProgressBar';
 import { IconFlame, IconUser, IconDumbbell } from './icons';
+
+const LIFT_LABELS: Record<string, string> = { Bench: 'Bankdrücken', Squat: 'Kniebeuge', Deadlift: 'Kreuzheben' };
 
 /**
  * Dashboard im MCI-Look („Daily Challenges"): Avatar + Titel + Streak, Wochenkalender
@@ -47,6 +50,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
   const [logDates, setLogDates] = useState<ReadonlySet<string>>(new Set());
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
+  const [oplTable, setOplTable] = useState<OplPercentiles | null>(null);
 
   useEffect(() => {
     api.getNutritionSummary(todayISO()).then(setSummary).catch(console.error);
@@ -54,6 +58,11 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
     api.getAllLogs().then((r) => setLogs(r.logs)).catch(console.error); // letzte 200 Logs für Charts
     api.getLogDates().then((r) => setLogDates(new Set(r.dates))).catch(console.error); // alle Trainingstage für Streak/Marks
     api.getSchedule().then(setSchedule).catch(console.error);
+    // OpenPowerlifting-Perzentile (statisch aus public/, ~6 KB) für die Kraftlevel-Anzeige
+    fetch('/opl-percentiles.json')
+      .then((r) => (r.ok ? (r.json() as Promise<OplPercentiles>) : null))
+      .then((t) => setOplTable(t))
+      .catch(() => setOplTable(null));
   }, []);
 
   // Streak: aufeinanderfolgende GEPLANTE Trainingstage, die geloggt wurden.
@@ -121,6 +130,27 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
       tonnage: dates.map((d) => Math.round((byDate.get(d)?.tonnage ?? 0) / 1000)),
     };
   }, [logs]);
+
+  // Kraftlevel pro Wettkampf-Lift: bestes e1RM (Epley) aus den Logs + OPL-Perzentil
+  const liftLevels = useMemo(() => {
+    const best: Record<string, number> = {};
+    for (const l of logs) {
+      for (const [lift, ids] of Object.entries(LIFT_EXERCISE_IDS)) {
+        if (!ids.includes(l.exercise_id)) continue;
+        const est = epley1RM(l.weight_kg, l.reps); // reps > 12 -> Gewicht als 1RM
+        best[lift] = Math.max(best[lift] ?? 0, est);
+      }
+    }
+    const sex = profile.sex === 'w' ? 'F' : 'M';
+    return Object.entries(best)
+      .map(([lift, e1rm]) => ({
+        lift,
+        e1rm: Math.round(e1rm * 10) / 10,
+        pct: percentileOf(lift, sex, e1rm, profile.weight_kg, oplTable),
+      }))
+      .filter((x) => x.e1rm > 0)
+      .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
+  }, [logs, oplTable, profile]);
 
   // Heutiges Workout: Label, Dauer, Sätze
   const todayWorkout = useMemo(() => {
@@ -239,6 +269,24 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           <p className="text-xs text-base-content/50">Maximalkraft</p>
           <p className="text-sm font-bold">{charts.e1rm.length > 0 ? `${charts.e1rm[charts.e1rm.length - 1]} kg` : '—'}</p>
           <Sparkline data={charts.e1rm} />
+          {liftLevels.length > 0 && (
+            <ul className="mt-2 space-y-1 border-t border-base-300 pt-2">
+              {liftLevels.map((l) => (
+                <li key={l.lift} className="flex items-center justify-between text-xs">
+                  <span className="text-base-content/60">{LIFT_LABELS[l.lift] ?? l.lift}</span>
+                  <span className="font-mono">
+                    {l.e1rm} kg
+                    {l.pct != null && <span className="badge badge-soft badge-primary badge-xs ml-1.5">P{l.pct}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {liftLevels.some((l) => l.pct != null) && (
+            <p className="mt-1 text-[10px] leading-tight text-base-content/40">
+              P = Perzentil im OpenPowerlifting-Vergleich (raw, gleiche Gewichtsklasse)
+            </p>
+          )}
         </div>
         <div className="card bg-base-100 border border-base-300 shadow-card p-3">
           <p className="text-xs text-base-content/50">Volumen</p>
