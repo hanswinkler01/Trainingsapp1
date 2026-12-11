@@ -1,13 +1,24 @@
 /**
- * src/api.ts — Typed API-Client für die Fitness-API (Express auf :3001,
- * im Dev per Vite-Proxy über /api erreichbar).
+ * src/api.ts — Typed API-Client für die Fitness-API.
  *
- * Auth (Multi-User wie in der Meal-Prep-App): JWT-Bearer-Token liegt in
- * localStorage (traningsapp_token) und wird bei jedem Request als
- * `Authorization: Bearer <token>` mitgeschickt.
+ * Basis-URL:
+ * - Browser/PWA + Dev: relativ `/api` (Vite-Proxy bzw. Express serviert beides auf einer Origin)
+ * - Capacitor-APK (native): absolute PROD-URL — das WebView serviert nur die gebündelten
+ *   statischen Dateien (https://localhost), dort gibt es KEIN /api. Ohne diese Umleitung
+ *   hängt der erste Request (/api/auth/me) und die App bleibt auf „Lade…" stehen.
+ *
+ * Auth (Multi-User): JWT-Bearer-Token liegt in localStorage (traningsapp_token) und wird
+ * bei jedem Request als `Authorization: Bearer <token>` mitgeschickt.
  */
 
+import { Capacitor } from '@capacitor/core';
+
 const TOKEN_KEY = 'traningsapp_token';
+
+/** API-Basis: native App -> Prod-Backend, sonst relativ (gleiche Origin). */
+export const API_BASE: string =
+  (import.meta.env.VITE_API_BASE as string | undefined) ??
+  (Capacitor.isNativePlatform() ? 'https://fitness.einfach-vorgekocht.de' : '');
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -363,7 +374,7 @@ export interface OplPercentiles {
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getToken();
-  const res = await fetch(path, {
+  const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',

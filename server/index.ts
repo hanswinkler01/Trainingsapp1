@@ -53,8 +53,10 @@ app.use(
         styleSrc: ["'self'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:'],
-        // Open Food Facts (Produktsuche im Ernährungs-Tab) erlauben — sonst blockiert CSP den fetch in prod
-        connectSrc: ["'self'", 'https://world.openfoodfacts.org'],
+        // Open Food Facts (Produktsuche im Ernährungs-Tab) erlauben — sonst blockiert CSP den fetch in prod.
+        // + Prod-Host: die Capacitor-APK ruft /api als Cross-Origin gegen das Prod-Backend
+        // (im WebView gibt es nur statische Dateien, kein /api)
+        connectSrc: ["'self'", 'https://world.openfoodfacts.org', 'https://fitness.einfach-vorgekocht.de'],
         manifestSrc: ["'self'"],
         workerSrc: ["'self'", 'blob:'], // Service Worker der PWA
         frameAncestors: ["'self'"],
@@ -71,6 +73,9 @@ const allowedOrigins = new Set([
   `http://${host}:5173`,
   `http://${host}.local:5173`,
   `http://${host}.fritz.box:5173`,
+  // Capacitor-APK: WebView-Origins (androidScheme 'https' -> https://localhost)
+  'https://localhost',
+  'capacitor://localhost',
   ...(process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
 ]);
 // Same-Origin-Anfragen immer erlauben: wenn der Origin-Host zum Host-Header passt

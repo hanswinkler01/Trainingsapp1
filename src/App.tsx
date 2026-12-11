@@ -34,16 +34,31 @@ export default function App() {
   const [profile, setProfile] = useState<ProfileRow | null | undefined>(undefined);
   const [showDatenschutz, setShowDatenschutz] = useState(false);
 
-  // Session prüfen: Token vorhanden -> /api/auth/me, sonst Login-Screen
+  // Session prüfen: Token vorhanden -> /api/auth/me, sonst Login-Screen.
+  // Timeout: in der APK kann ein hängender Request (z. B. API nicht erreichbar)
+  // sonst ewig „Lade…" anzeigen — nach 8 s -> Login-Screen.
   useEffect(() => {
     if (!getToken()) {
       setUser(null);
       return;
     }
+    let cancelled = false;
+    const timeout = setTimeout(() => {
+      if (!cancelled) setUser(null);
+    }, 8000);
     api
       .me()
-      .then((d) => setUser(d.user))
-      .catch(() => setUser(null));
+      .then((d) => {
+        if (!cancelled) setUser(d.user);
+      })
+      .catch(() => {
+        if (!cancelled) setUser(null);
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
   }, []);
 
   useEffect(() => {
