@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { seedExercisesIfEmpty } from './seedExercises.js';
+import { seedExercisesIfEmpty, seedCardioMobilityIfMissing } from './seedExercises.js';
 import { seedExerciseDetailsIfEmpty } from './seedExerciseDetails.js';
 
 /**
@@ -40,6 +40,7 @@ export function getDb(): DatabaseSync {
   db.exec(schema);
   migrate(db);
   seedExercisesIfEmpty(db); // 40 Grundübungen, nur wenn `exercises` leer ist
+  seedCardioMobilityIfMissing(db); // V3: Cardio-/Mobility-Übungen per INSERT OR IGNORE nachziehen
   seedExerciseDetailsIfEmpty(db); // Übungs-Anleitungen (Wikipedia), nur wenn `exercise_details` leer ist
   assignLegacyData(db); // legacy Daten (user_id NULL) dem ersten User zuordnen
   return db;
@@ -52,6 +53,11 @@ export function getDb(): DatabaseSync {
 function hasColumn(database: DatabaseSync, table: string, column: string): boolean {
   const cols = database.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   return cols.some((c) => c.name === column);
+}
+
+function hasTable(database: DatabaseSync, table: string): boolean {
+  const row = database.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  return row != null;
 }
 
 /**
@@ -155,6 +161,37 @@ export function migrate(database: DatabaseSync): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_workout_logs_set_unique
       ON workout_logs(user_id, date, exercise_id, set_index);
   `);
+
+  // V3: exercises um kategorie (kraft|cardio|mobility) + muscle_group 'cardio' erweitern.
+  // exercises ist globale Seed-Tabelle (keine User-Daten) -> kontrolliert neu aufbauen.
+  // FKs während des Umbaus aus, sonst schlägt das implizite DELETE beim DROP fehl.
+  if (hasTable(database, 'exercises') && !hasColumn(database, 'exercises', 'kategorie')) {
+    database.exec('PRAGMA foreign_keys = OFF;');
+    database.exec(`
+      CREATE TABLE exercises_new (
+        id            TEXT PRIMARY KEY,
+        name          TEXT NOT NULL,
+        muscle_group  TEXT NOT NULL CHECK (muscle_group IN ('chest','back','legs','shoulders','arms','core','cardio')),
+        category      TEXT NOT NULL CHECK (category IN ('compound','isolation')),
+        kategorie     TEXT NOT NULL DEFAULT 'kraft' CHECK (kategorie IN ('kraft','cardio','mobility')),
+        equipment     TEXT NOT NULL CHECK (equipment IN ('barbell','dumbbell','machine','cable','bodyweight')),
+        default_sets  INTEGER NOT NULL DEFAULT 3,
+        target_reps   TEXT NOT NULL DEFAULT '8-12',
+        target_rir    INTEGER NOT NULL DEFAULT 2,
+        cue           TEXT NOT NULL DEFAULT ''
+      );
+      INSERT INTO exercises_new (id, name, muscle_group, category, equipment, default_sets, target_reps, target_rir, cue)
+      SELECT id, name, muscle_group, category, equipment, default_sets, target_reps, target_rir, cue FROM exercises;
+      DROP TABLE exercises;
+      ALTER TABLE exercises_new RENAME TO exercises;
+    `);
+    database.exec('PRAGMA foreign_keys = ON;');
+  }
+  // V3: plan_exercises um dauer_min/hf_ziel (geplante Cardio-Einheit) ergänzen
+  if (hasTable(database, 'plan_exercises') && !hasColumn(database, 'plan_exercises', 'dauer_min')) {
+    database.exec('ALTER TABLE plan_exercises ADD COLUMN dauer_min INTEGER');
+    database.exec('ALTER TABLE plan_exercises ADD COLUMN hf_ziel INTEGER');
+  }
 }
 
 /**

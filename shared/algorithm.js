@@ -826,3 +826,102 @@ export function goalAttainment(db, userId, fromISO, toISO) {
   const successRatio = ok / rows.length;
   return { sets: rows.length, successRatio, erreicht: rows.length >= 3 && successRatio >= 0.8 };
 }
+
+// ============================================================================
+// 10. V3 — Cardio-/Mobility-Pläne + Gamification
+// ============================================================================
+
+const CARDIO_DAUER_MIN = [20, 25, 30]; // Rotation der geplanten Cardio-Dauer
+
+/**
+ * V3: Wählt die Cardio-/Mobility-Einheiten für einen Trainingstag (Spec §6 V3).
+ * - jede Trainingseinheit bekommt 1 Mobility-Übung (rotiert über den Pool)
+ * - jeder 2. Trainingstag (dayIndex ungerade) bekommt zusätzlich 1 Cardio-Einheit
+ *   mit dauer_min (Rotation 20/25/30) und hf_ziel (65 % der hf_max)
+ * exercises: verfügbare Übungen (bereits Equipment-gefiltert) mit kategorie-Spalte.
+ * Rückgabe: { mobility, cardio: { exercise, dauerMin, hfZiel } | null }
+ */
+export function pickCardioMobility(exercises, dayIndex, hfMax) {
+  const mobilityPool = exercises.filter((e) => e.kategorie === 'mobility');
+  const cardioPool = exercises.filter((e) => e.kategorie === 'cardio');
+  const mobility = mobilityPool.length > 0 ? mobilityPool[dayIndex % mobilityPool.length] : null;
+  let cardio = null;
+  if (dayIndex % 2 === 1 && cardioPool.length > 0) {
+    const ex = cardioPool[dayIndex % cardioPool.length];
+    cardio = {
+      exercise: ex,
+      dauerMin: CARDIO_DAUER_MIN[dayIndex % CARDIO_DAUER_MIN.length] ?? 20,
+      hfZiel: Math.round((hfMax ?? 190) * 0.65),
+    };
+  }
+  return { mobility, cardio };
+}
+
+/**
+ * V3 Gamification — reine Stats-Funktion (einfach testbar).
+ * xp = Sätze × 10 + Trainingstage × 100; Level = floor(sqrt(xp/100)) + 1,
+ * xp für Level L = 100·(L−1)². Badges mit Fortschritt [cur, target].
+ */
+export function gamificationStats({ totalDates, totalSets, streak, bestE1rmKg, deloadWeeks, totalWeeks }) {
+  const xp = totalSets * 10 + totalDates * 100;
+  const level = Math.floor(Math.sqrt(xp / 100)) + 1;
+  const levelBaseXp = 100 * (level - 1) * (level - 1);
+  const nextLevelXp = 100 * level * level;
+  const badges = [
+    { id: 'first_workout', label: 'Erstes Training', desc: '1 Trainingstag geloggt', target: 1, cur: totalDates, earned: totalDates >= 1 },
+    { id: 'streak_7', label: 'Serie 7', desc: '7 geplante Trainingstage in Folge', target: 7, cur: streak, earned: streak >= 7 },
+    { id: 'streak_30', label: 'Serie 30', desc: '30 geplante Trainingstage in Folge', target: 30, cur: streak, earned: streak >= 30 },
+    { id: 'sets_100', label: '100 Sätze', desc: '100 Sätze gesamt geloggt', target: 100, cur: totalSets, earned: totalSets >= 100 },
+    { id: 'sets_500', label: '500 Sätze', desc: '500 Sätze gesamt geloggt', target: 500, cur: totalSets, earned: totalSets >= 500 },
+    { id: 'e1rm_100', label: 'e1RM 100 kg', desc: 'Geschätztes 1RM ≥ 100 kg (Brzycki)', target: 100, cur: Math.round(bestE1rmKg ?? 0), earned: (bestE1rmKg ?? 0) >= 100 },
+    { id: 'deload_master', label: 'Deload gemeistert', desc: 'Deload-Woche überstanden, danach Aufbau', target: 1, cur: deloadWeeks >= 1 && totalWeeks >= 2 ? 1 : 0, earned: deloadWeeks >= 1 && totalWeeks >= 2 },
+  ].map((b) => ({ ...b, progress: [Math.min(b.cur, b.target), b.target] }));
+  return { xp, level, levelBaseXp, nextLevelXp, badges, stats: { totalDates, totalSets, streak, bestE1rmKg } };
+}
+
+/**
+ * V3 Gamification — SQL-Adapter: Stats aus workout_logs / training_days / plan_weeks.
+ * Streak = aufeinanderfolgende GEPLANTE Trainingstage mit Log (heute offen bricht nicht),
+ * analog zur Dashboard-Anzeige.
+ */
+export function gamification(db, userId) {
+  const { n: totalDates } = db.prepare('SELECT COUNT(DISTINCT date) AS n FROM workout_logs WHERE user_id = ?').get(userId);
+  const { n: totalSets } = db.prepare('SELECT COUNT(*) AS n FROM workout_logs WHERE user_id = ?').get(userId);
+  // bestes e1RM (Brzycki, bis 10 Wdh)
+  const rows = db.prepare('SELECT weight_kg, reps FROM workout_logs WHERE user_id = ? AND weight_kg > 0 AND reps > 0').all(userId);
+  let bestE1rmKg = 0;
+  for (const r of rows) bestE1rmKg = Math.max(bestE1rmKg, brzycki1RM(Number(r.weight_kg), Number(r.reps)));
+  // Streak über geplante Trainingstage (wie Dashboard): 400 Tage rückwärts
+  const days = db.prepare('SELECT weekday FROM training_days WHERE user_id = ?').all(userId).map((r) => r.weekday);
+  const overrides = new Map(db.prepare('SELECT date, weekday FROM training_overrides WHERE user_id = ?').all(userId).map((r) => [r.date, r.weekday]));
+  const logDates = new Set(db.prepare('SELECT DISTINCT date FROM workout_logs WHERE user_id = ?').all(userId).map((r) => r.date));
+  const trainingWds = new Set(days);
+  const planned = new Set();
+  const today = new Date();
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  for (let i = 0; i < 400; i++) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const dayIso = iso(d);
+    const wd = (d.getDay() + 6) % 7;
+    const eff = overrides.get(dayIso) ?? wd;
+    if (eff >= 0 && trainingWds.has(eff)) planned.add(dayIso);
+  }
+  let streak = 0;
+  const todayIso = iso(today);
+  for (const p of [...planned].sort().reverse()) {
+    if (p === todayIso && !logDates.has(p)) continue;
+    if (logDates.has(p)) streak += 1;
+    else break;
+  }
+  const { d: deloadWeeks } = db.prepare("SELECT COUNT(*) AS d FROM plan_weeks WHERE user_id = ? AND phase = 'deload'").get(userId);
+  const { w: totalWeeks } = db.prepare('SELECT COUNT(*) AS w FROM plan_weeks WHERE user_id = ?').get(userId);
+  return gamificationStats({
+    totalDates: Number(totalDates),
+    totalSets: Number(totalSets),
+    streak,
+    bestE1rmKg,
+    deloadWeeks: Number(deloadWeeks),
+    totalWeeks: Number(totalWeeks),
+  });
+}

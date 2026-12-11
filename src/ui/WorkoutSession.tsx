@@ -88,6 +88,9 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   const [done, setDone] = useState<Record<string, boolean>>({});
   // Pausen-Timer
   const [rest, setRest] = useState(0);
+  // V3: Cardio-Einheiten (kategorie 'cardio') — dauer/hf loggen -> cardio_logs (TRIMP/ACWR)
+  const [cardioInputs, setCardioInputs] = useState<Record<string, { dauer: string; hf: string }>>({});
+  const [cardioDone, setCardioDone] = useState<Set<string>>(new Set());
 
   const reload = () =>
     api.getDayPlan(date).then((r) => {
@@ -186,7 +189,24 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     return null;
   };
 
-  const allSetsDone = (ex: WorkoutEntry & { sets: number }): boolean => firstUndoneSet(ex) === null;
+  const allSetsDone = (ex: WorkoutEntry & { sets: number }): boolean => {
+    if (ex.kategorie === 'cardio') return cardioDone.has(ex.id); // Cardio = 1 Session statt Sätze
+    return firstUndoneSet(ex) === null;
+  };
+
+  // V3: Cardio-Session loggen (dauer_min + Ø HF) — landet in cardio_logs, fließt als TRIMP in den ACWR
+  const logCardio = async (ex: WorkoutEntry) => {
+    const inp = cardioInputs[ex.id] ?? { dauer: String(ex.dauer_min ?? 25), hf: ex.hf_ziel ? String(ex.hf_ziel) : '' };
+    const dauer = Math.max(1, Math.round(Number(inp.dauer) || ex.dauer_min || 25));
+    const hf = inp.hf === '' ? null : Math.min(220, Math.max(30, Math.round(Number(inp.hf) || 0)));
+    try {
+      await api.addCardio({ date, dauer_min: dauer, hf_avg: hf });
+      setCardioDone((prev) => new Set(prev).add(ex.id));
+      setRest(CFG.DAY_FORM.defaultRestS);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   // Geloggter Satz für diese Übung/diesen Satz (aus workout_logs für dieses Datum)
   const logFor = (exId: string, setIndex: number) => logs.find((l) => l.exercise_id === exId && l.set_index === setIndex);
@@ -382,6 +402,8 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
       {/* Übungsliste mit Live-Vorschau (im geführten Modus nur die aktuelle Übung) */}
       {isTrainingDay && listToRender.map((ex) => {
         const timed = isTimedExercise(ex);
+        const isCardio = ex.kategorie === 'cardio';
+        const isMobility = ex.kategorie === 'mobility';
         return (
           <section
             key={ex.id}
@@ -414,8 +436,10 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                   </span>
                 )}
                 <span className="badge badge-soft font-mono">
-                  {ex.sets}×{ex.target_reps}
+                  {isCardio ? `Cardio ${ex.dauer_min ?? '?'} min` : `${ex.sets}×${ex.target_reps}`}
                 </span>
+                {isCardio && ex.hf_ziel != null && <span className="badge badge-soft badge-secondary">HF ≤ {ex.hf_ziel}</span>}
+                {isMobility && <span className="badge badge-soft badge-accent">Mobility</span>}
                 {ex.swappedFrom ? (
                   <button
                     className="btn btn-ghost btn-xs text-primary"
@@ -447,7 +471,53 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
             </div>
             {ex.note && <p className="mt-1 text-xs text-warning">{ex.note}</p>}
 
-            {!ex.dropped && (
+            {/* V3: Cardio-Einheit — Dauer + Ø HF statt Satz-Tabelle */}
+            {!ex.dropped && isCardio && (
+              <div
+                className={`mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border px-2 py-2 ${
+                  cardioDone.has(ex.id) ? 'border-success bg-success/15' : 'border-base-300 bg-base-200'
+                }`}
+              >
+                <button
+                  className={`btn btn-circle btn-sm ${cardioDone.has(ex.id) ? 'btn-success' : 'btn-outline'}`}
+                  aria-pressed={cardioDone.has(ex.id)}
+                  aria-label="Cardio-Session loggen"
+                  onClick={() => void logCardio(ex)}
+                >
+                  {cardioDone.has(ex.id) ? <IconCheck size={16} /> : <span className="text-xs">▶</span>}
+                </button>
+                <label className="flex items-center gap-1 text-xs">
+                  Dauer (min)
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={600}
+                    className="input input-sm field-3d w-16 min-w-0 no-spinner"
+                    value={cardioInputs[ex.id]?.dauer ?? String(ex.dauer_min ?? 25)}
+                    disabled={cardioDone.has(ex.id)}
+                    onChange={(e) => setCardioInputs((p) => ({ ...p, [ex.id]: { dauer: e.target.value, hf: p[ex.id]?.hf ?? '' } }))}
+                  />
+                </label>
+                <label className="flex items-center gap-1 text-xs">
+                  Ø HF
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={30}
+                    max={220}
+                    className="input input-sm field-3d w-14 min-w-0 no-spinner"
+                    placeholder={ex.hf_ziel != null ? `≤ ${ex.hf_ziel}` : ''}
+                    value={cardioInputs[ex.id]?.hf ?? ''}
+                    disabled={cardioDone.has(ex.id)}
+                    onChange={(e) => setCardioInputs((p) => ({ ...p, [ex.id]: { dauer: p[ex.id]?.dauer ?? '', hf: e.target.value } }))}
+                  />
+                </label>
+                {cardioDone.has(ex.id) && <span className="text-xs font-medium text-success">als Session geloggt (TRIMP)</span>}
+              </div>
+            )}
+
+            {!ex.dropped && !isCardio && (
               <ul className="mt-3 space-y-2">
                 {Array.from({ length: ex.sets }, (_, i) => i + 1).map((setIndex) => {
                   const key = `${ex.id}#${setIndex}`;

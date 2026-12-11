@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   api,
   todayISO,
+  type Gamification,
   type NutritionSummary,
   type OplPercentiles,
   type ProfileRow,
@@ -52,6 +53,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
   const [logDates, setLogDates] = useState<ReadonlySet<string>>(new Set());
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
   const [oplTable, setOplTable] = useState<OplPercentiles | null>(null);
+  const [gam, setGam] = useState<Gamification | null>(null);
 
   useEffect(() => {
     api.getNutritionSummary(todayISO()).then(setSummary).catch(console.error);
@@ -59,6 +61,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
     api.getAllLogs().then((r) => setLogs(r.logs)).catch(console.error); // letzte 200 Logs für Charts
     api.getLogDates().then((r) => setLogDates(new Set(r.dates))).catch(console.error); // alle Trainingstage für Streak/Marks
     api.getSchedule().then(setSchedule).catch(console.error);
+    api.getGamification().then(setGam).catch(console.error); // V3: Level + Badges
     // OpenPowerlifting-Perzentile (statisch aus public/, ~6 KB) für die Kraftlevel-Anzeige
     fetch('/opl-percentiles.json')
       .then((r) => (r.ok ? (r.json() as Promise<OplPercentiles>) : null))
@@ -298,6 +301,44 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           <Sparkline data={charts.tonnage} />
         </div>
       </section>
+
+      {/* V3 Gamification: Level + Badges */}
+      {gam && (
+        <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Level &amp; Erfolge</h2>
+            <span className="badge badge-soft badge-primary font-mono">Level {gam.level}</span>
+          </div>
+          <div>
+            <div className="flex justify-between text-xs text-base-content/60">
+              <span>
+                {gam.xp} XP · {gam.stats.totalDates} Trainings · {gam.stats.totalSets} Sätze · Serie {gam.stats.streak}
+              </span>
+              <span className="font-mono">nächstes Level bei {gam.nextLevelXp} XP</span>
+            </div>
+            <progress
+              className="progress progress-primary mt-1 w-full"
+              value={gam.xp - gam.levelBaseXp}
+              max={gam.nextLevelXp - gam.levelBaseXp}
+              aria-label="XP-Fortschritt"
+            />
+          </div>
+          <ul className="grid grid-cols-2 gap-2">
+            {gam.badges.map((b) => (
+              <li
+                key={b.id}
+                className={`rounded-lg border p-2 ${b.earned ? 'border-primary/50 bg-primary/10' : 'border-base-300 opacity-60'}`}
+                title={b.desc}
+              >
+                <p className="text-xs font-semibold">{b.label}</p>
+                <p className="text-[10px] text-base-content/50">
+                  {b.progress[0]}/{b.progress[1]} {b.earned ? '· verdient' : ''}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Makros */}
       {goals && (

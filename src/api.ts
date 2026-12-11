@@ -57,6 +57,8 @@ export interface ExerciseRow {
   name: string;
   muscle_group: string;
   category: 'compound' | 'isolation';
+  /** V3: kraft | cardio | mobility (Spec §3) */
+  kategorie?: string;
   equipment: string;
   default_sets: number;
   target_reps: string;
@@ -95,6 +97,9 @@ export interface WorkoutEntry extends ExerciseRow {
   swappedFrom?: string | null;
   /** Effektive Satzzahl (Deload-Woche × volume_factor, Pain-Guardrail × 0,5) — UI nutzt sets ?? default_sets. */
   sets?: number;
+  /** V3: geplante Cardio-Einheit (Minuten / Ziel-HF) — nur bei kategorie 'cardio'. */
+  dauer_min?: number | null;
+  hf_ziel?: number | null;
   rec: {
     weightKg: number | null;
     baseWeightKg: number | null;
@@ -210,6 +215,47 @@ export interface CardioLogRow {
   hf_avg: number | null;
   quelle: 'app' | 'watch';
   created_at: string;
+}
+
+/** V3 Lern-Historie: eine Zeile pro entschiedenener Woche (Spec §5.3). */
+export interface LearningHistoryEntry {
+  weekStart: string;
+  woche: number;
+  phase: string;
+  volumeFactor: number;
+  acwr: number | null;
+  rpeAvg: number | null;
+  schlafAvg: number | null;
+  katerAvg: number | null;
+  zieleErreicht: boolean;
+  progressed: boolean;
+  reasons: string[];
+}
+
+export interface LearningResponse {
+  history: LearningHistoryEntry[];
+  params: UserParamsRow;
+  learnedPreview: { progressionsrate: number; acwr_hoch: number; rpe_limit: number };
+}
+
+/** V3 Gamification: Level/XP + Badges. */
+export interface GamificationBadge {
+  id: string;
+  label: string;
+  desc: string;
+  target: number;
+  cur: number;
+  earned: boolean;
+  progress: [number, number];
+}
+
+export interface Gamification {
+  xp: number;
+  level: number;
+  levelBaseXp: number;
+  nextLevelXp: number;
+  badges: GamificationBadge[];
+  stats: { totalDates: number; totalSets: number; streak: number; bestE1rmKg: number };
 }
 
 export interface ExerciseLockRow {
@@ -452,5 +498,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getCardio: () => req<{ entries: CardioLogRow[] }>('/api/recovery/cardio'),
+  /** Manuelle Cardio-Session (Fallback / geplante Cardio-Einheit aus dem Plan, quelle 'app'). */
+  addCardio: (body: { date?: string; dauer_min: number; hf_avg?: number | null }) =>
+    req<{ entry: CardioLogRow }>('/api/recovery/cardio', { method: 'POST', body: JSON.stringify(body) }),
   deleteCardio: (id: number) => req<{ ok: boolean }>(`/api/recovery/cardio/${id}`, { method: 'DELETE' }),
+  /** V3: Lern-Historie der letzten 8 Wochen + gelernte user_params (Spec §5.3). */
+  getLearning: () => req<LearningResponse>('/api/recovery/learning'),
+  /** V3: Gamification — Level, XP, Badges. */
+  getGamification: () => req<Gamification>('/api/recovery/gamification'),
 };

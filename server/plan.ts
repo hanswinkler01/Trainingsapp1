@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { splitFor, pickExercisesForDay, SPLIT_LABELS } from '../shared/algorithm.js';
+import { splitFor, pickExercisesForDay, pickCardioMobility, hfZonesForUser, SPLIT_LABELS } from '../shared/algorithm.js';
 
 type SplitKey = keyof typeof SPLIT_LABELS;
 import { equipmentFilter } from './routes/equipment.ts';
@@ -26,17 +26,27 @@ export function generatePlan(db: DatabaseSync, userId: number): void {
   const { sql, params } = equipmentFilter(db, userId);
   const all = db
     .prepare(`SELECT * FROM exercises WHERE 1=1${sql} ORDER BY name`)
-    .all(...params) as { id: string; muscle_group: string; category: string; name: string }[];
+    .all(...params) as { id: string; muscle_group: string; category: string; name: string; kategorie?: string }[];
+  // V3: Split-Picks nur aus Kraftübungen — Cardio/Mobility kommen gezielt über pickCardioMobility dazu
+  const kraftPool = all.filter((e) => !e.kategorie || e.kategorie === 'kraft');
 
   db.prepare('DELETE FROM plan_exercises WHERE user_id = ?').run(userId);
   const ins = db.prepare(
-    'INSERT INTO plan_exercises (user_id, weekday, exercise_id, position, label) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO plan_exercises (user_id, weekday, exercise_id, position, label, dauer_min, hf_ziel) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
+  const hfMax = hfZonesForUser(db, userId).max;
   days.forEach((d, i) => {
     const split = (splits[i] ?? 'full_body') as SplitKey;
     const label = SPLIT_LABELS[split] ?? split;
-    const chosen = pickExercisesForDay(all, split, i);
-    chosen.forEach((ex, pos) => ins.run(userId, d.weekday, ex.id, pos, label));
+    const chosen = pickExercisesForDay(kraftPool, split, i);
+    // V3: jede Einheit + 1 Mobility, jeder 2. Tag zusätzlich 1 Cardio (dauer_min/hf_ziel)
+    const { mobility, cardio } = pickCardioMobility(all, i, hfMax);
+    const items: { ex: (typeof all)[number]; dauer_min: number | null; hf_ziel: number | null }[] = [
+      ...chosen.map((ex) => ({ ex, dauer_min: null, hf_ziel: null })),
+    ];
+    if (mobility) items.push({ ex: mobility, dauer_min: null, hf_ziel: null });
+    if (cardio) items.push({ ex: cardio.exercise, dauer_min: cardio.dauerMin, hf_ziel: cardio.hfZiel });
+    items.forEach((it, pos) => ins.run(userId, d.weekday, it.ex.id, pos, label, it.dauer_min, it.hf_ziel));
   });
 }
 

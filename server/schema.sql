@@ -46,14 +46,17 @@ CREATE TABLE IF NOT EXISTS exercise_details (
 );
 
 -- 2) Übungsdatenbank (global, wird bei leerer Tabelle von server/seedExercises.js gefüllt)
+--    V3: kategorie kraft|cardio|mobility (Spec §3); cardio/mobility haben muscle_group 'cardio'
+--    bzw. echte Muskelgruppen mit Zeit-Ziel (target_reps '30-60s')
 CREATE TABLE IF NOT EXISTS exercises (
   id            TEXT PRIMARY KEY,                    -- Slug, z. B. 'barbell_bench'
   name          TEXT NOT NULL,                       -- z. B. 'Bankdrücken Langhantel'
-  muscle_group  TEXT NOT NULL CHECK (muscle_group IN ('chest','back','legs','shoulders','arms','core')),
+  muscle_group  TEXT NOT NULL CHECK (muscle_group IN ('chest','back','legs','shoulders','arms','core','cardio')),
   category      TEXT NOT NULL CHECK (category IN ('compound','isolation')),  -- Grundübung / Isolationsübung
+  kategorie     TEXT NOT NULL DEFAULT 'kraft' CHECK (kategorie IN ('kraft','cardio','mobility')),
   equipment     TEXT NOT NULL CHECK (equipment IN ('barbell','dumbbell','machine','cable','bodyweight')),
   default_sets  INTEGER NOT NULL DEFAULT 3,          -- Standard-Satzanzahl
-  target_reps   TEXT NOT NULL DEFAULT '8-12',        -- Wdh-Ziel als Bereich, z. B. '8-12'
+  target_reps   TEXT NOT NULL DEFAULT '8-12',        -- Wdh-Ziel als Bereich, z. B. '8-12' oder '30-60s'
   target_rir    INTEGER NOT NULL DEFAULT 2,          -- Ziel-RIR pro Satz
   cue           TEXT NOT NULL DEFAULT ''             -- 1 kurzer Satz zur sauberen Ausführung
 );
@@ -136,12 +139,15 @@ CREATE TABLE IF NOT EXISTS workout_drops (
 
 -- 10) Wochenplan: Übungen pro User + Trainingstag (Wochentag) — Split aus splitFor() (Push/Pull/Beine/…)
 --     wird bei Registrierung, Änderung der Trainingstage oder des Equipments neu generiert
+--     V3: dauer_min/hf_ziel für geplante Cardio-Einheiten (sonst NULL)
 CREATE TABLE IF NOT EXISTS plan_exercises (
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   weekday     INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
   exercise_id TEXT NOT NULL REFERENCES exercises(id),
   position    INTEGER NOT NULL DEFAULT 0,          -- Reihenfolge im Trainingstag
   label       TEXT NOT NULL DEFAULT '',             -- Split-Label, z. B. 'Push' (gleich je weekday)
+  dauer_min   INTEGER,                              -- V3 Cardio: geplante Dauer in Minuten
+  hf_ziel     INTEGER,                              -- V3 Cardio: Ziel-HF (bpm)
   PRIMARY KEY (user_id, weekday, exercise_id)
 );
 CREATE INDEX IF NOT EXISTS idx_plan_exercises_user ON plan_exercises(user_id, weekday);

@@ -8,12 +8,14 @@ import {
   dailyLoads,
   doubleProgression,
   ensureUserParams,
+  gamificationStats,
   goalAttainment,
   hfZonesForUser,
   learnUserParams,
   mergeWatchMetric,
   mobilityLoad,
   mondayOfISO,
+  pickCardioMobility,
   progressionGuards,
   rirToRpe,
   rpeAvgFromLogs,
@@ -483,5 +485,74 @@ describe('V2: mergeWatchMetric (manuelle App-Einträge gewinnen pro Feld)', () =
     expect(r.schlaf_h).toBe(7); // watch-Feld bleibt (erstes Sync gewinnt pro Feld)
     expect(r.schritte).toBe(5000);
     expect(r.quelle).toBe('watch');
+  });
+});
+
+// --- V3: Cardio-/Mobility-Plan ---
+
+describe('pickCardioMobility (V3)', () => {
+  const lib = [
+    { id: 'bench', kategorie: 'kraft', muscle_group: 'chest' },
+    { id: 'run', kategorie: 'cardio', muscle_group: 'cardio' },
+    { id: 'bike', kategorie: 'cardio', muscle_group: 'cardio' },
+    { id: 'plank', kategorie: 'mobility', muscle_group: 'core' },
+    { id: 'cat_cow', kategorie: 'mobility', muscle_group: 'back' },
+  ];
+
+  it('jeder Tag bekommt 1 Mobility (rotiert), jeder 2. Tag zusätzlich Cardio', () => {
+    const d0 = pickCardioMobility(lib, 0, 190);
+    expect(d0.mobility?.id).toBe('plank');
+    expect(d0.cardio).toBeNull(); // dayIndex 0 -> kein Cardio
+    const d1 = pickCardioMobility(lib, 1, 190);
+    expect(d1.mobility?.id).toBe('cat_cow'); // Rotation
+    expect(d1.cardio?.exercise.id).toBe('bike'); // cardioPool[1 % 2]
+    expect(d1.cardio?.dauerMin).toBe(25); // Rotation [20,25,30] bei dayIndex 1
+    expect(d1.cardio?.hfZiel).toBe(Math.round(190 * 0.65)); // 124
+    const d2 = pickCardioMobility(lib, 2, 180);
+    expect(d2.mobility?.id).toBe('plank');
+    expect(d2.cardio).toBeNull();
+    const d3 = pickCardioMobility(lib, 3, 180);
+    expect(d3.cardio?.exercise.id).toBe('bike');
+    expect(d3.cardio?.dauerMin).toBe(20); // 3 % 3 = 0 -> 20 min
+  });
+
+  it('leere Pools -> null (App ohne Cardio/Mobility-Übungen)', () => {
+    const r = pickCardioMobility([{ id: 'bench', kategorie: 'kraft' }], 1, 190);
+    expect(r.mobility).toBeNull();
+    expect(r.cardio).toBeNull();
+  });
+});
+
+// --- V3: Gamification ---
+
+describe('gamificationStats (V3)', () => {
+  it('xp = Sätze×10 + Trainings×100; Level über sqrt', () => {
+    const g = gamificationStats({ totalDates: 0, totalSets: 0, streak: 0, bestE1rmKg: 0, deloadWeeks: 0, totalWeeks: 0 });
+    expect(g.xp).toBe(0);
+    expect(g.level).toBe(1);
+    expect(g.nextLevelXp).toBe(100);
+  });
+
+  it('Level-Schwellen: 100 XP -> Level 2, 400 XP -> Level 3', () => {
+    expect(gamificationStats({ totalDates: 1, totalSets: 0, streak: 0, bestE1rmKg: 0, deloadWeeks: 0, totalWeeks: 0 }).level).toBe(2); // 100 XP
+    expect(gamificationStats({ totalDates: 4, totalSets: 0, streak: 0, bestE1rmKg: 0, deloadWeeks: 0, totalWeeks: 0 }).level).toBe(3); // 400 XP
+  });
+
+  it('Badges: earned + Fortschritt', () => {
+    const g = gamificationStats({ totalDates: 8, totalSets: 120, streak: 8, bestE1rmKg: 112.5, deloadWeeks: 1, totalWeeks: 3 });
+    const byId = Object.fromEntries(g.badges.map((b) => [b.id, b]));
+    expect(byId.first_workout?.earned).toBe(true);
+    expect(byId.streak_7?.earned).toBe(true);
+    expect(byId.streak_30?.earned).toBe(false);
+    expect(byId.streak_30?.progress).toEqual([8, 30]);
+    expect(byId.sets_100?.earned).toBe(true);
+    expect(byId.sets_500?.earned).toBe(false);
+    expect(byId.e1rm_100?.earned).toBe(true); // 112.5 >= 100
+    expect(byId.deload_master?.earned).toBe(true); // deload + 3 Wochen gesamt
+  });
+
+  it('deload_master erst ab 2 Wochen gesamt', () => {
+    const g = gamificationStats({ totalDates: 10, totalSets: 50, streak: 3, bestE1rmKg: 0, deloadWeeks: 1, totalWeeks: 1 });
+    expect(g.badges.find((b) => b.id === 'deload_master')?.earned).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, todayISO, type AdaptationStatus } from '../api';
+import { api, todayISO, type AdaptationStatus, type LearningResponse } from '../api';
 import { isNativeApp, readWatchLastDays } from '../healthConnect';
 import { CFG } from '../../shared/config';
 
@@ -27,6 +27,7 @@ const fmt = (v: number | null, digits = 1) => (v == null ? '—' : v.toFixed(dig
 
 export function RecoveryPanel() {
   const [status, setStatus] = useState<AdaptationStatus | null>(null);
+  const [learning, setLearning] = useState<LearningResponse | null>(null);
   const [schlaf, setSchlaf] = useState('');
   const [kater, setKater] = useState<number | null>(null);
   const [hrv, setHrv] = useState('');
@@ -41,6 +42,7 @@ export function RecoveryPanel() {
 
   const load = () => {
     api.getAdaptationStatus().then(setStatus).catch(console.error);
+    api.getLearning().then(setLearning).catch(console.error); // V3: Lern-Historie (Spec §5.3)
   };
 
   useEffect(() => {
@@ -262,6 +264,42 @@ export function RecoveryPanel() {
           {running ? 'Woche wird aktualisiert…' : 'Wochen-Update ausführen'}
         </button>
       </section>
+
+      {/* V3: Lernkurve — user_params aus den letzten 4–8 Wochen (Spec §5.3) */}
+      {learning && (
+        <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Lernkurve</h2>
+            <span className="text-[10px] uppercase tracking-wider text-base-content/50">user_params</span>
+          </div>
+          <p className="text-xs text-base-content/60">
+            Progression {(learning.params.progressionsrate * 100).toFixed(1)} % · ACWR-Schwelle {learning.params.acwr_hoch} · RPE-Limit{' '}
+            {learning.params.rpe_limit}
+            {learning.learnedPreview.progressionsrate !== learning.params.progressionsrate && (
+              <span className="text-primary">
+                {' '}
+                → gelernt: {(learning.learnedPreview.progressionsrate * 100).toFixed(1)} %
+              </span>
+            )}
+          </p>
+          {learning.history.length > 0 ? (
+            <ul className="divide-y divide-base-300 text-xs">
+              {learning.history.map((h) => (
+                <li key={h.weekStart} className="flex items-center gap-2 py-1.5">
+                  <span className="w-16 font-mono text-base-content/50">Woche {h.woche}</span>
+                  <span className={`badge badge-soft badge-xs ${h.phase === 'deload' ? 'badge-warning' : 'badge-success'}`}>{h.phase}</span>
+                  <span className="font-mono text-base-content/70">ACWR {h.acwr == null ? '—' : h.acwr.toFixed(2)}</span>
+                  <span className="font-mono text-base-content/70">RPE {h.rpeAvg == null ? '—' : h.rpeAvg.toFixed(1)}</span>
+                  <span className={h.zieleErreicht ? 'text-success' : 'text-base-content/40'}>{h.zieleErreicht ? 'Ziel ✓' : 'Ziel ✗'}</span>
+                  {h.progressed && <span className="badge badge-soft badge-primary badge-xs">+Rate</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-base-content/50">Noch keine Wochen-Entscheidungen — nach dem ersten Wochen-Update lernt die App mit.</p>
+          )}
+        </section>
+      )}
     </>
   );
 }

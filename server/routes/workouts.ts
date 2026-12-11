@@ -117,11 +117,11 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
     for (const w of effWds) {
       const planRows = db
         .prepare(
-          `SELECT e.*, p.position, p.label FROM plan_exercises p
+          `SELECT e.*, p.position, p.label, p.dauer_min, p.hf_ziel FROM plan_exercises p
            JOIN exercises e ON e.id = p.exercise_id
            WHERE p.user_id = ? AND p.weekday = ? ORDER BY p.position`,
         )
-        .all(userId, w) as (Record<string, unknown> & { label: string; position: number })[];
+        .all(userId, w) as (Record<string, unknown> & { label: string; position: number; dauer_min: number | null; hf_ziel: number | null })[];
       if (planRows.length === 0) continue;
       if (planRows[0]?.label) labels.push(String(planRows[0].label));
       for (const r of planRows) {

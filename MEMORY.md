@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-11 ~00:50 CET · Branch `feat/app-core` · 82 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v24` · Live deployt & verifiziert (Bundle-Hash identisch lokal/produktiv)
+Stand: 2026-12-11 ~01:10 CET · Branch `feat/app-core` · 90 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v25` · V2 live deployt (025bb47), V3 lokal gebaut & getestet, noch nicht deployt
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -110,8 +110,18 @@ Stand: 2026-12-11 ~00:50 CET · Branch `feat/app-core` · 82 Tests grün (4 Date
 - **Backend**: neue Tabelle `cardio_logs` (18, dauer_min/hf_avg/quelle); `POST /api/recovery/sync` (Batch aus der App, quelle='watch', manuelle App-Einträge gewinnen pro Feld via `mergeWatchMetric`, Limits 62/500, Validierung); `GET/DELETE /api/recovery/cardio`. `dailyLoads` addiert jetzt **Cardio-TRIMP** (`trimpLoad` mit `hfZonesForUser`: hf_max = 220 − Alter aus Profil, hf_ruhe 60) → ACWR enthält Cardio. `GET /status` liefert `cardio7d` + `hf`. `POST /logs` nutzt ebenfalls HF-Zonen. Tests: TRIMP in dailyLoads, hf_avg null → 0, hfZonesForUser, mergeWatchMetric (82 gesamt grün). Smoke-Test: sync 2 Tage + 1 Cardio → trimpTotal 19.2 = 32×(138−60)/(190−60) ✓, 400 bei dauer_min 0, manueller Eintrag gewinnt, 401 ohne Token ✓.
 - **SW-Cache v24** (Watch-Sync-UI).
 
+## V3 begonnen (Dez 2026, Spec §6: user_params-Lernen voll ausgebaut, Cardio/Mobility-Pläne, Gamification)
+- **exercises um `kategorie` (kraft|cardio|mobility) + muscle_group 'cardio'** — Migration in `db.ts` baut die globale Seed-Tabelle kontrolliert neu (FKs kurz aus, Altbestand → kategorie='kraft'); `plan_exercises` bekommt `dauer_min`/`hf_ziel` (ALTER). Guard via hasTable/hasColumn. Tests in `tests/migration.test.ts`.
+- **Seed**: `CARDIO_MOBILITY_SEED` in `server/seedExercises.js` (5 Cardio: run/bike/rower/elliptical/swim; 8 Mobility: Zeit-Ziele '30-60s'), `seedCardioMobilityIfMissing()` per INSERT OR IGNORE bei jedem Start (idempotent, Prod-DB bekommt die neuen Übungen dazu → 52 gesamt).
+- **Plan-Generator V3** (`server/plan.ts` + `pickCardioMobility` in algorithm.js): Split-Picks nur noch aus `kategorie='kraft'` (sonst landen Mobility-Übungen mit muscle_group back/legs im Kraft-Split!); jede Einheit + 1 Mobility (rotiert), jeder 2. Trainingstag (dayIndex ungerade) + 1 Cardio mit dauer_min (Rotation 20/25/30) und hf_ziel = 65 % × hf_max (aus Profil-Alter). dayPlan liefert dauer_min/hf_ziel pro Eintrag.
+- **Logging V3**: Mobility = Zeit-Übungen (bestehender '30-60s'-Flow, RIR null); Cardio in WorkoutSession eigene Zeile (Dauer + Ø HF → `POST /api/recovery/cardio`, quelle 'app', fließt als TRIMP in ACWR). UI-Badges Cardio/Mobility in Session + UpcomingPlan.
+- **Learning voll ausgebaut**: Wochen-Update speichert jetzt `zieleErreicht` in der decision (Spec §5.3 zählt Erfolge statt nur progressed); `GET /api/recovery/learning` → history (letzte 8 Wochen: woche/phase/acwr/rpeAvg/ziele/progressed/reasons) + params + learnedPreview (learnUserParams). UI: „Lernkurve“-Card im RecoveryPanel.
+- **Gamification** (`gamificationStats` rein + `gamification(db,userId)` Adapter, `GET /api/recovery/gamification`): xp = Sätze×10 + Trainingstage×100; Level = floor(sqrt(xp/100))+1; Badges (first_workout, streak_7/30, sets_100/500, e1rm_100 via Brzycki, deload_master) mit Fortschritt. Streak serverseitig wie Dashboard (geplante Tage, heute offen bricht nicht). UI: „Level & Erfolge“-Card im Dashboard.
+- **SW-Cache v25**. Smoke-Test: 52 Übungen (40/5/7), Plan ohne Cardio an geraden Tagen, Di mit `run dauer=25 hf=124`, 3 Sätze → progression blocked (ACWR-Guardrail), week-update deload + zieleErreicht in history, gamification level 2/xp 130/badge first_workout.
+
 ## Offen / nächste Schritte
 - PR `feat/app-core` → `main` anlegen (design-mci/CD-Wechsel) — siehe GitHub
-- Android-App bauen: `npm run build && npx cap sync && npx cap open android` → `gradlew assembleRelease` (Health-Connect-Plugin kompilieren), Mi Fitness → Health Connect koppeln, dann Watch-Sync testen
-- **V3 (nächste Phase laut Spec)**: user_params-Lernen voll ausbauen, Cardio-/Mobility-Pläne (Mobility-Load ×2 ist schon in der Engine), Gamification
+- **V3 deployen** (noch nicht angefragt): gleicher Ablauf wie V2 — `git archive HEAD` → rsync → `docker compose up -d --build` → curl-Verify (sw v25, Bundle-Hash)
+- Android-App bauen: `npm run build && npx cap sync && npx cap open android` → `gradlew assembleRelease` (Health-Connect-Plugin kompilieren), Mi Fitness → Health Connect koppeln, dann Watch-Sync in der App testen
+- V3 weiter ausbauen: Cardio/Mobility im Dashboard sichtbar, per-Muskelgruppen-Lernen, mehr Badges
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)

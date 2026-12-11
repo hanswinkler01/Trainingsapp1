@@ -79,6 +79,29 @@ export const EXERCISES_SEED = [
 ];
 
 /**
+ * V3: Cardio- & Mobility-Übungen (Spec §3 kategorie kraft|cardio|mobility).
+ * Cardio: muscle_group 'cardio', 1 "Satz" = dauer_min (in plan_exercises), target_reps = Minutenbereich.
+ * Mobility: Zeit-Ziele ('30-60s') — werden wie Zeit-Übungen geloggt (RIR null).
+ */
+export const CARDIO_MOBILITY_SEED = [
+  // --- Cardio (kategorie 'cardio', muscle_group 'cardio') ---
+  { id: 'run', name: 'Laufen (draußen)', muscle_group: 'cardio', category: 'isolation', kategorie: 'cardio', equipment: 'bodyweight', default_sets: 1, target_reps: '20-30', target_rir: 0, cue: 'Gleichmäßiges Tempo, HF im Zielbereich halten.' },
+  { id: 'bike', name: 'Radfahren (Ergometer)', muscle_group: 'cardio', category: 'isolation', kategorie: 'cardio', equipment: 'machine', default_sets: 1, target_reps: '20-30', target_rir: 0, cue: 'Widerstand moderat, Trittfrequenz 80–90.' },
+  { id: 'rower', name: 'Rudergometer', muscle_group: 'cardio', category: 'isolation', kategorie: 'cardio', equipment: 'machine', default_sets: 1, target_reps: '15-25', target_rir: 0, cue: 'Beine drücken, dann Oberkörper, Arme ziehen — 2:1 Rhythmus.' },
+  { id: 'elliptical', name: 'Crosstrainer', muscle_group: 'cardio', category: 'isolation', kategorie: 'cardio', equipment: 'machine', default_sets: 1, target_reps: '20-30', target_rir: 0, cue: 'Aufrechte Haltung, gleichmäßiger Rhythmus.' },
+  { id: 'swim', name: 'Schwimmen', muscle_group: 'cardio', category: 'isolation', kategorie: 'cardio', equipment: 'bodyweight', default_sets: 1, target_reps: '20-40', target_rir: 0, cue: 'Gleichmäßige Bahnen, ruhige Atmung.' },
+  // --- Mobility (kategorie 'mobility', Zeit-Ziele in Sekunden) ---
+  { id: 'plank', name: 'Plank (Unterarmstütz)', muscle_group: 'core', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-60s', target_rir: 0, cue: 'Körper wie eine Planke, Bauch anspannen, Hüfte nicht durchhängen.' },
+  { id: 'hip_flexor_stretch', name: 'Hüftbeuger-Dehnung', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-45s', target_rir: 0, cue: 'Knie im 90°-Winkel, Becken nach vorne kippen, Gesäß anspannen.' },
+  { id: 'hamstring_stretch', name: 'Beinbeuger-Dehnung (stehend)', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-45s', target_rir: 0, cue: 'Oberkörper langsam nach vorne, Rücken gerade, Dehnung im hinteren Oberschenkel.' },
+  { id: 'thoracic_rotation', name: 'Brustwirbel-Rotation', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '10-12s', target_rir: 0, cue: 'Im Vierfüßlerstand Ellbogen zur Decke öffnen, Brustwirbelsäule mitdrehen.' },
+  { id: 'shoulder_disloc', name: 'Schulter-Dislokation (mit Stock)', muscle_group: 'shoulders', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '10-15s', target_rir: 0, cue: 'Stock mit breitem Griff langsam von vorne über den Kopf nach hinten führen.' },
+  { id: 'cat_cow', name: 'Katze-Kuh (Rückenmobilität)', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-45s', target_rir: 0, cue: 'Im Vierfüßlerstand abwechselnd Rücken rund (Katze) und durchhängen (Kuh).' },
+  { id: 'worlds_greatest_stretch', name: "World's Greatest Stretch", muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-45s', target_rir: 0, cue: 'Ausfallschritt, hinteres Knie absetzen, Ellbogen zum vorderen Fuß, Drehung öffnen.' },
+  { id: 'child_pose', name: 'Kindhaltung (Dehnung unterer Rücken)', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-60s', target_rir: 0, cue: 'Fersen ans Gesäß, Arme nach vorne ausgestreckt, ruhig atmen.' },
+];
+
+/**
  * Seedet `exercises` mit EXERCISES_SEED — nur wenn die Tabelle leer ist.
  * @returns {{ inserted: number, skipped: boolean, existing?: number }}
  */
@@ -86,8 +109,8 @@ export function seedExercisesIfEmpty(db) {
   const row = db.prepare('SELECT COUNT(*) AS n FROM exercises').get();
   if (row.n > 0) return { inserted: 0, skipped: true, existing: row.n };
   const stmt = db.prepare(
-    `INSERT INTO exercises (id, name, muscle_group, category, equipment, default_sets, target_reps, target_rir, cue)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO exercises (id, name, muscle_group, category, kategorie, equipment, default_sets, target_reps, target_rir, cue)
+     VALUES (?, ?, ?, ?, 'kraft', ?, ?, ?, ?, ?)`,
   );
   let inserted = 0;
   for (const ex of EXERCISES_SEED) {
@@ -95,6 +118,24 @@ export function seedExercisesIfEmpty(db) {
     inserted += 1;
   }
   return { inserted, skipped: false };
+}
+
+/**
+ * V3: Cardio-/Mobility-Übungen nachziehen — idempotent (INSERT OR IGNORE),
+ * bestehende DBs bekommen die neuen Übungen, ohne dass User-Daten angefasst werden.
+ * @returns {{ inserted: number }}
+ */
+export function seedCardioMobilityIfMissing(db) {
+  const stmt = db.prepare(
+    `INSERT OR IGNORE INTO exercises (id, name, muscle_group, category, kategorie, equipment, default_sets, target_reps, target_rir, cue)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  let inserted = 0;
+  for (const ex of CARDIO_MOBILITY_SEED) {
+    const info = stmt.run(ex.id, ex.name, ex.muscle_group, ex.category, ex.kategorie, ex.equipment, ex.default_sets, ex.target_reps, ex.target_rir, ex.cue);
+    if (Number(info.changes) > 0) inserted += 1;
+  }
+  return { inserted };
 }
 
 // Direkt aufgerufen (`node server/seedExercises.js`): Schema sicherstellen, dann seeden.

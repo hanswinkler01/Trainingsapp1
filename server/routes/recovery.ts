@@ -5,6 +5,7 @@ import {
   bodyAverages,
   dailyLoads,
   ensureUserParams,
+  gamification,
   goalAttainment,
   hfZonesForUser,
   learnUserParams,
@@ -107,6 +108,7 @@ function adaptationInput(db: ReturnType<typeof getDb>, userId: number, today: st
   const gPrev = goalAttainment(db, userId, prevStart, shiftDateISO(prevStart, 6));
   const gPrevPrev = goalAttainment(db, userId, prevPrevStart, shiftDateISO(prevPrevStart, 6));
   const zieleZweiWochenErreicht = gPrev.erreicht && gPrevPrev.erreicht;
+  const lastWeekZielErreicht = gPrev.erreicht;
 
   // letzte Woche gesteigert? (Guardrail: nie 2 Wochen in Folge bei ACWR > 1,3)
   const prevWeek = db
@@ -136,6 +138,7 @@ function adaptationInput(db: ReturnType<typeof getDb>, userId: number, today: st
     katerAvg: avgs.katerAvg,
     params,
     zieleZweiWochenErreicht,
+    lastWeekZielErreicht,
     lastWeekProgressed,
     guard,
     hf,
@@ -313,17 +316,20 @@ recoveryRouter.post('/week-update', (req, res, next) => {
       return;
     }
 
-    const decision = updateWeek({
-      woche: input.woche,
-      dailyLoads: input.dailyLoads,
-      rpeAvg: input.rpeAvg,
-      schlafAvg: input.schlafAvg,
-      katerAvg: input.katerAvg,
-      zieleZweiWochenErreicht: input.zieleZweiWochenErreicht,
-      lastWeekProgressed: input.lastWeekProgressed,
-      params: input.params,
-      wochenAlt: input.wochenAlt,
-    });
+    const decision = {
+      ...updateWeek({
+        woche: input.woche,
+        dailyLoads: input.dailyLoads,
+        rpeAvg: input.rpeAvg,
+        schlafAvg: input.schlafAvg,
+        katerAvg: input.katerAvg,
+        zieleZweiWochenErreicht: input.zieleZweiWochenErreicht,
+        lastWeekProgressed: input.lastWeekProgressed,
+        params: input.params,
+        wochenAlt: input.wochenAlt,
+      }),
+      zieleErreicht: input.lastWeekZielErreicht, // V3: Lern-Historie (learnUserParams) zählt Erfolge
+    };
 
     db.prepare(
       `INSERT INTO plan_weeks (user_id, week_start, woche, phase, volume_factor, acwr, reasons, decision, status)
@@ -350,7 +356,12 @@ recoveryRouter.post('/week-update', (req, res, next) => {
       .map((r) => {
         try {
           const d = JSON.parse(r.decision || '{}');
-          return { zieleErreicht: d.progressed === true, acwr: d.acwr ?? null, rpeAvg: d.rpeAvg ?? null, deload: r.phase === 'deload' };
+          return {
+            zieleErreicht: d.zieleErreicht ?? d.progressed === true,
+            acwr: d.acwr ?? null,
+            rpeAvg: d.rpeAvg ?? null,
+            deload: r.phase === 'deload',
+          };
         } catch {
           return null;
         }
@@ -541,4 +552,96 @@ recoveryRouter.delete('/cardio/:id', (req, res) => {
     return;
   }
   res.json({ ok: true });
+});
+
+// Manuelle Cardio-Session (Fallback, quelle 'app') — z. B. geplante Cardio-Einheit aus dem Plan
+recoveryRouter.post('/cardio', (req, res, next) => {
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const date = typeof b.date === 'string' && DATE_RE.test(b.date) ? b.date : todayISO();
+    const dauer = Number(b.dauer_min);
+    const hfAvg = numOrNull(b.hf_avg);
+    if (!Number.isFinite(dauer) || dauer <= 0 || dauer > 600) {
+      res.status(400).json({ error: 'dauer_min muss > 0 und <= 600 sein' });
+      return;
+    }
+    if (hfAvg != null && (!Number.isFinite(hfAvg) || hfAvg < 30 || hfAvg > 220)) {
+      res.status(400).json({ error: 'hf_avg muss 30–220 sein' });
+      return;
+    }
+    const db = getDb();
+    const info = db
+      .prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (?, ?, ?, ?, 'app')")
+      .run(req.userId as number, date, dauer, hfAvg);
+    const row = db.prepare('SELECT * FROM cardio_logs WHERE id = ?').get(Number(info.lastInsertRowid));
+    res.status(201).json({ entry: row });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- V3: Lern-Historie (user_params aus den letzten 4–8 Wochen, Spec §5.3) ---
+
+recoveryRouter.get('/learning', (req, res, next) => {
+  try {
+    const db = getDb();
+    const userId = req.userId as number;
+    const rows = db
+      .prepare('SELECT week_start, woche, phase, volume_factor, acwr, reasons, decision FROM plan_weeks WHERE user_id = ? ORDER BY woche DESC LIMIT 8')
+      .all(userId) as { week_start: string; woche: number; phase: string; volume_factor: number; acwr: number | null; reasons: string; decision: string }[];
+    interface HistoryEntry {
+      weekStart: string;
+      woche: number;
+      phase: string;
+      volumeFactor: number;
+      acwr: number | null;
+      rpeAvg: number | null;
+      schlafAvg: number | null;
+      katerAvg: number | null;
+      zieleErreicht: boolean;
+      progressed: boolean;
+      reasons: string[];
+    }
+    const history = rows
+      .map((r): HistoryEntry | null => {
+        try {
+          const d = JSON.parse(r.decision || '{}');
+          return {
+            weekStart: r.week_start,
+            woche: r.woche,
+            phase: r.phase,
+            volumeFactor: r.volume_factor,
+            acwr: r.acwr,
+            rpeAvg: d.rpeAvg ?? null,
+            schlafAvg: d.schlafAvg ?? null,
+            katerAvg: d.katerAvg ?? null,
+            zieleErreicht: d.zieleErreicht ?? d.progressed === true,
+            progressed: d.progressed === true,
+            reasons: JSON.parse(r.reasons || '[]') as string[],
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((h): h is HistoryEntry => h != null)
+      .reverse();
+    const params = ensureUserParams(db, userId) as { progressionsrate: number; acwr_hoch: number; rpe_limit: number; updated_at: string };
+    const learnedPreview = learnUserParams(
+      history.map((h) => ({ zieleErreicht: h.zieleErreicht, acwr: h.acwr, rpeAvg: h.rpeAvg, deload: h.phase === 'deload' })),
+      params,
+    );
+    res.json({ history, params, learnedPreview });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- V3: Gamification (Level, XP, Badges) ---
+
+recoveryRouter.get('/gamification', (req, res, next) => {
+  try {
+    res.json(gamification(getDb(), req.userId as number));
+  } catch (err) {
+    next(err);
+  }
 });
