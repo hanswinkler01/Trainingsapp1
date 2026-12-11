@@ -8,8 +8,10 @@ import {
   gamification,
   goalAttainment,
   hfZonesForUser,
+  learnMuscleRates,
   learnUserParams,
   mergeWatchMetric,
+  muscleGroupAttainment,
   mondayOfISO,
   progressionGuards,
   rpeAvgFromLogs,
@@ -378,7 +380,21 @@ recoveryRouter.post('/week-update', (req, res, next) => {
     ).run(userId, learned.progressionsrate, learned.acwr_hoch, learned.rpe_limit);
     const params = db.prepare('SELECT * FROM user_params WHERE user_id = ?').get(userId);
 
-    res.status(201).json({ week, params, decision, alreadyApplied: false });
+    // V3: per-Muskelgruppen-Lernen — Zielerreichung der letzten 28 Tage pro Gruppe -> eigene Rate
+    const att = muscleGroupAttainment(db, userId, shiftDateISO(today, -27), today);
+    const muscleRates = learnMuscleRates(att, learned.progressionsrate);
+    const upsertMuscle = db.prepare(
+      `INSERT INTO muscle_params (user_id, muscle_group, progressionsrate, success_ratio, sets, updated_at)
+       VALUES (?, ?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(user_id, muscle_group) DO UPDATE SET
+         progressionsrate = excluded.progressionsrate, success_ratio = excluded.success_ratio,
+         sets = excluded.sets, updated_at = datetime('now')`,
+    );
+    for (const [mg, r] of Object.entries(muscleRates)) {
+      upsertMuscle.run(userId, mg, r.rate, r.successRatio, r.sets);
+    }
+
+    res.status(201).json({ week, params, decision, alreadyApplied: false, muscleRates });
   } catch (err) {
     next(err);
   }
@@ -641,6 +657,38 @@ recoveryRouter.get('/learning', (req, res, next) => {
 recoveryRouter.get('/gamification', (req, res, next) => {
   try {
     res.json(gamification(getDb(), req.userId as number));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- V3: per-Muskelgruppen-Lernen — Stand + gelernte Raten (Spec §5.3 erweitert) ---
+
+recoveryRouter.get('/muscle-learning', (req, res, next) => {
+  try {
+    const db = getDb();
+    const userId = req.userId as number;
+    const today = todayISO();
+    const from = shiftDateISO(today, -27);
+    const attainment = muscleGroupAttainment(db, userId, from, today);
+    const stored = db
+      .prepare('SELECT muscle_group, progressionsrate, success_ratio, sets, updated_at FROM muscle_params WHERE user_id = ?')
+      .all(userId) as { muscle_group: string; progressionsrate: number; success_ratio: number | null; sets: number; updated_at: string }[];
+    const params = ensureUserParams(db, userId) as { progressionsrate: number };
+    const learned = learnMuscleRates(attainment, params.progressionsrate);
+    res.json({
+      window: { from, to: today },
+      baseRate: params.progressionsrate,
+      groups: Object.entries(attainment).map(([muscle_group, a]) => ({
+        muscle_group,
+        sets: a.sets,
+        successRatio: a.successRatio,
+        avgRir: a.avgRir,
+        storedRate: stored.find((s) => s.muscle_group === muscle_group)?.progressionsrate ?? null,
+        learnedRate: learned[muscle_group]?.rate ?? params.progressionsrate,
+        changed: learned[muscle_group]?.changed ?? false,
+      })),
+    });
   } catch (err) {
     next(err);
   }

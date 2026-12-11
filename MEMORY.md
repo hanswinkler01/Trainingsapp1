@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-11 ~01:10 CET · Branch `feat/app-core` · 90 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v25` · V2 live deployt (025bb47), V3 lokal gebaut & getestet, noch nicht deployt
+Stand: 2026-12-11 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v26` · V3 inkl. Muskelgruppen-Lernen + Cardio-Dashboard deployt (siehe letzter Commit), verifiziert
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -119,9 +119,16 @@ Stand: 2026-12-11 ~01:10 CET · Branch `feat/app-core` · 90 Tests grün (4 Date
 - **Gamification** (`gamificationStats` rein + `gamification(db,userId)` Adapter, `GET /api/recovery/gamification`): xp = Sätze×10 + Trainingstage×100; Level = floor(sqrt(xp/100))+1; Badges (first_workout, streak_7/30, sets_100/500, e1rm_100 via Brzycki, deload_master) mit Fortschritt. Streak serverseitig wie Dashboard (geplante Tage, heute offen bricht nicht). UI: „Level & Erfolge“-Card im Dashboard.
 - **SW-Cache v25**. Smoke-Test: 52 Übungen (40/5/7), Plan ohne Cardio an geraden Tagen, Di mit `run dauer=25 hf=124`, 3 Sätze → progression blocked (ACWR-Guardrail), week-update deload + zieleErreicht in history, gamification level 2/xp 130/badge first_workout.
 
+## V3 Ausbaustufe 2 (Dez 2026): per-Muskelgruppen-Lernen + Cardio im Dashboard
+- **Neue Tabelle `muscle_params`** (user_id, muscle_group, progressionsrate, success_ratio, sets) — Spec §5.3 erweitert auf Gruppenebene.
+- **Engine** (`shared/algorithm.js` Sektion 11): `muscleGroupAttainment(db,userId,from,to)` (pro Gruppe: sets, successRatio = Anteil Sätze im Zielbereich mit rir≤ziel, avgRir), `learnMuscleRates(att, baseRate)` (≥6 Sätze: ratio ≥0,8 → base×1,1, ≤0,5 → base×0,9, clamp 0,01–0,05), `rateForMuscleGroup(db,userId,group,fallback)`.
+- **Wiring**: `POST /logs` nutzt die gelernte Gruppen-Rate für die Double Progression (fallback user_params); `POST /week-update` persistiert `muscle_params` (28d-Fenster); `GET /api/recovery/muscle-learning` liefert Stand + gelernte Raten. UI: Chips pro Muskelgruppe in der „Lernkurve“-Card (RecoveryPanel).
+- **Cardio im Dashboard**: `api.getCardio()` → TRIMP-Sparkline (hf_max = 220 − Alter, Ruhe 60) + 7d-Summe (Sessions/Min/TRIMP) als eigene Card unter den Mini-Charts.
+- 4 neue Tests (94 gesamt), SW v26. Smoke: 8 Kniebeuge-Sätze im Ziel → legs ratio 1.0 → learnedRate 0.0275; week-update persistiert muscle_params.
+- **WhatsApp-Versand der APK geht nicht** (kein WhatsApp-Connector in dieser Umgebung — nur GitHub/Outlook/Web). Alternativen: APK auf den VPS legen (Download-Link vom Handy) oder per Outlook-E-Mail.
+
 ## Offen / nächste Schritte
 - PR `feat/app-core` → `main` anlegen (design-mci/CD-Wechsel) — siehe GitHub
-- **V3 deployen** (noch nicht angefragt): gleicher Ablauf wie V2 — `git archive HEAD` → rsync → `docker compose up -d --build` → curl-Verify (sw v25, Bundle-Hash)
-- Android-App bauen: `npm run build && npx cap sync && npx cap open android` → `gradlew assembleRelease` (Health-Connect-Plugin kompilieren), Mi Fitness → Health Connect koppeln, dann Watch-Sync in der App testen
+- Android-APK bauen: `npm run build && npx cap sync && npx cap open android` → `gradlew assembleRelease` (Health-Connect-Plugin kompilieren; hier kein Android SDK — auf Dev-Mac mit JDK 17 + Android SDK). APK-Versand: **nicht per WhatsApp möglich** (kein Connector), stattdessen VPS-Download oder Outlook-E-Mail. Mi Fitness → Health Connect koppeln, dann Watch-Sync in der App testen
 - V3 weiter ausbauen: Cardio/Mobility im Dashboard sichtbar, per-Muskelgruppen-Lernen, mehr Badges
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)

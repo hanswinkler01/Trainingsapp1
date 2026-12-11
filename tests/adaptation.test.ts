@@ -11,10 +11,12 @@ import {
   gamificationStats,
   goalAttainment,
   hfZonesForUser,
+  learnMuscleRates,
   learnUserParams,
   mergeWatchMetric,
   mobilityLoad,
   mondayOfISO,
+  muscleGroupAttainment,
   pickCardioMobility,
   progressionGuards,
   rirToRpe,
@@ -356,7 +358,7 @@ function memDb(): DatabaseSync {
   const db = new DatabaseSync(':memory:');
   db.exec(`
     CREATE TABLE users (id INTEGER PRIMARY KEY, created_at TEXT);
-    CREATE TABLE exercises (id TEXT PRIMARY KEY, target_reps TEXT, target_rir INTEGER);
+    CREATE TABLE exercises (id TEXT PRIMARY KEY, target_reps TEXT, target_rir INTEGER, muscle_group TEXT DEFAULT 'chest');
     CREATE TABLE workout_logs (user_id INTEGER, date TEXT, exercise_id TEXT, set_index INTEGER, weight_kg REAL, reps INTEGER, rir INTEGER);
     CREATE TABLE body_metrics (user_id INTEGER, date TEXT, schlaf_h REAL, hrv_ms REAL, schritte INTEGER, muskelkater INTEGER, quelle TEXT DEFAULT 'app');
     CREATE TABLE user_params (user_id INTEGER PRIMARY KEY, progressionsrate REAL DEFAULT 0.025, acwr_hoch REAL DEFAULT 1.3, rpe_limit REAL DEFAULT 8.5, updated_at TEXT);
@@ -554,5 +556,55 @@ describe('gamificationStats (V3)', () => {
   it('deload_master erst ab 2 Wochen gesamt', () => {
     const g = gamificationStats({ totalDates: 10, totalSets: 50, streak: 3, bestE1rmKg: 0, deloadWeeks: 1, totalWeeks: 1 });
     expect(g.badges.find((b) => b.id === 'deload_master')?.earned).toBe(false);
+  });
+});
+
+// --- V3: per-Muskelgruppen-Lernen ---
+
+describe('learnMuscleRates (V3)', () => {
+  it('ratio >= 0,8 -> base × 1,1; ratio <= 0,5 -> base × 0,9; dazwischen -> base', () => {
+    const att = {
+      legs: { sets: 12, successRatio: 0.9, avgRir: 2 },
+      chest: { sets: 10, successRatio: 0.65, avgRir: 2.5 },
+      back: { sets: 8, successRatio: 0.3, avgRir: 1 },
+    };
+    const r = learnMuscleRates(att, 0.025);
+    expect(r.legs?.rate).toBeCloseTo(0.025 * 1.1);
+    expect(r.legs?.changed).toBe(true);
+    expect(r.chest?.rate).toBe(0.025);
+    expect(r.chest?.changed).toBe(false);
+    expect(r.back?.rate).toBeCloseTo(0.025 * 0.9);
+  });
+
+  it('zu wenig Sätze (< minSets) -> base, changed false', () => {
+    const r = learnMuscleRates({ arms: { sets: 3, successRatio: 1, avgRir: 2 } }, 0.025);
+    expect(r.arms?.rate).toBe(0.025);
+    expect(r.arms?.changed).toBe(false);
+  });
+
+  it('clamp auf 0,01–0,05', () => {
+    const r = learnMuscleRates({ legs: { sets: 20, successRatio: 1, avgRir: 2 } }, 0.049);
+    expect(r.legs?.rate).toBe(0.05);
+    const r2 = learnMuscleRates({ back: { sets: 20, successRatio: 0, avgRir: 0 } }, 0.011);
+    expect(r2.back?.rate).toBe(0.01);
+  });
+});
+
+describe('muscleGroupAttainment (SQL-Adapter)', () => {
+  it('Zielerreichung pro Muskelgruppe aus logs + exercises', () => {
+    const db = memDb();
+    db.prepare("INSERT INTO exercises (id, target_reps, target_rir, muscle_group) VALUES ('exA', '8-12', 2, 'chest')").run();
+    db.prepare("INSERT INTO exercises (id, target_reps, target_rir, muscle_group) VALUES ('exB', '5-8', 2, 'legs')").run();
+    const ins = db.prepare('INSERT INTO workout_logs (user_id, date, exercise_id, set_index, weight_kg, reps, rir) VALUES (1, ?, ?, ?, 100, ?, ?)');
+    ins.run('2026-12-10', 'exA', 1, 10, 2); // ok
+    ins.run('2026-12-10', 'exA', 2, 6, 2); // fail (unter 8)
+    ins.run('2026-12-11', 'exB', 1, 5, 2); // ok
+    const att = muscleGroupAttainment(db, 1, '2026-12-10', '2026-12-11');
+    expect(att.chest?.sets).toBe(2);
+    expect(att.chest?.successRatio).toBeCloseTo(0.5);
+    expect(att.legs?.sets).toBe(1);
+    expect(att.legs?.successRatio).toBe(1);
+    expect(att.legs?.avgRir).toBe(2);
+    db.close();
   });
 });

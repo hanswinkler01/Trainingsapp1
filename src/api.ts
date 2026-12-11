@@ -238,6 +238,23 @@ export interface LearningResponse {
   learnedPreview: { progressionsrate: number; acwr_hoch: number; rpe_limit: number };
 }
 
+/** V3: per-Muskelgruppen-Lernen (eine Zeile pro Muskelgruppe mit Sätzen im 28d-Fenster). */
+export interface MuscleLearningGroup {
+  muscle_group: string;
+  sets: number;
+  successRatio: number | null;
+  avgRir: number | null;
+  storedRate: number | null;
+  learnedRate: number;
+  changed: boolean;
+}
+
+export interface MuscleLearningResponse {
+  window: { from: string; to: string };
+  baseRate: number;
+  groups: MuscleLearningGroup[];
+}
+
 /** V3 Gamification: Level/XP + Badges. */
 export interface GamificationBadge {
   id: string;
@@ -504,6 +521,8 @@ export const api = {
   deleteCardio: (id: number) => req<{ ok: boolean }>(`/api/recovery/cardio/${id}`, { method: 'DELETE' }),
   /** V3: Lern-Historie der letzten 8 Wochen + gelernte user_params (Spec §5.3). */
   getLearning: () => req<LearningResponse>('/api/recovery/learning'),
+  /** V3: per-Muskelgruppen-Lernen — Zielerreichung 28d + gelernte Rate pro Muskelgruppe. */
+  getMuscleLearning: () => req<MuscleLearningResponse>('/api/recovery/muscle-learning'),
   /** V3: Gamification — Level, XP, Badges. */
   getGamification: () => req<Gamification>('/api/recovery/gamification'),
 };

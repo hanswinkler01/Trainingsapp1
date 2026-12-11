@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
-import { api, todayISO, type AdaptationStatus, type LearningResponse } from '../api';
+import { api, todayISO, type AdaptationStatus, type LearningResponse, type MuscleLearningResponse } from '../api';
 import { isNativeApp, readWatchLastDays } from '../healthConnect';
 import { CFG } from '../../shared/config';
+
+const MUSCLE_LABELS: Record<string, string> = {
+  chest: 'Brust',
+  back: 'Rücken',
+  legs: 'Beine',
+  shoulders: 'Schultern',
+  arms: 'Arme',
+  core: 'Core',
+  cardio: 'Cardio',
+};
 
 /**
  * RecoveryPanel — V1 des mitlernenden Algorithmus (Spec §5.2 + body_metrics).
@@ -28,6 +38,7 @@ const fmt = (v: number | null, digits = 1) => (v == null ? '—' : v.toFixed(dig
 export function RecoveryPanel() {
   const [status, setStatus] = useState<AdaptationStatus | null>(null);
   const [learning, setLearning] = useState<LearningResponse | null>(null);
+  const [muscleLearning, setMuscleLearning] = useState<MuscleLearningResponse | null>(null);
   const [schlaf, setSchlaf] = useState('');
   const [kater, setKater] = useState<number | null>(null);
   const [hrv, setHrv] = useState('');
@@ -43,6 +54,7 @@ export function RecoveryPanel() {
   const load = () => {
     api.getAdaptationStatus().then(setStatus).catch(console.error);
     api.getLearning().then(setLearning).catch(console.error); // V3: Lern-Historie (Spec §5.3)
+    api.getMuscleLearning().then(setMuscleLearning).catch(console.error); // V3: per-Muskelgruppen-Raten
   };
 
   useEffect(() => {
@@ -297,6 +309,22 @@ export function RecoveryPanel() {
             </ul>
           ) : (
             <p className="text-xs text-base-content/50">Noch keine Wochen-Entscheidungen — nach dem ersten Wochen-Update lernt die App mit.</p>
+          )}
+          {muscleLearning && muscleLearning.groups.length > 0 && (
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Pro Muskelgruppe (28 Tage)</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {muscleLearning.groups.map((g) => (
+                  <span
+                    key={g.muscle_group}
+                    className={`chip-3d px-2 py-1 text-[11px] ${g.changed ? 'active' : ''}`}
+                    title={`${g.sets} Sätze · Ziel erreicht ${(g.successRatio == null ? 0 : g.successRatio * 100).toFixed(0)} %`}
+                  >
+                    {MUSCLE_LABELS[g.muscle_group] ?? g.muscle_group} {(g.learnedRate * 100).toFixed(1)} %
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
         </section>
       )}

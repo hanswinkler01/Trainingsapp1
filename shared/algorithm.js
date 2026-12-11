@@ -925,3 +925,84 @@ export function gamification(db, userId) {
     totalWeeks: Number(totalWeeks),
   });
 }
+
+// ============================================================================
+// 11. V3 — per-Muskelgruppen-Lernen (user_params je Muskelgruppe, Spec §5.3)
+// ============================================================================
+
+/**
+ * Zielerreichung pro Muskelgruppe über einen Zeitraum (logs joined mit exercises).
+ * successRatio = Anteil Sätze im Wdh-Zielbereich mit rir <= ziel.
+ * Rückgabe: { [muscle_group]: { sets, successRatio, avgRir } }
+ */
+export function muscleGroupAttainment(db, userId, fromISO, toISO) {
+  const rows = db
+    .prepare(
+      `SELECT e.muscle_group, w.reps, w.rir, e.target_reps, e.target_rir FROM workout_logs w
+       JOIN exercises e ON e.id = w.exercise_id
+       WHERE w.user_id = ? AND w.date >= ? AND w.date <= ?`,
+    )
+    .all(userId, fromISO, toISO);
+  const groups = new Map();
+  for (const r of rows) {
+    const [lo, hi] = parseRepsRange(r.target_reps);
+    const rirZiel = r.target_rir ?? 2;
+    const g = groups.get(r.muscle_group) ?? { sets: 0, ok: 0, rirSum: 0, rirN: 0 };
+    g.sets += 1;
+    if (r.reps >= lo && r.reps <= hi && (r.rir == null || r.rir <= rirZiel)) g.ok += 1;
+    if (r.rir != null) {
+      g.rirSum += r.rir;
+      g.rirN += 1;
+    }
+    groups.set(r.muscle_group, g);
+  }
+  /** @type {Record<string, {sets:number, successRatio:number|null, avgRir:number|null}>} */
+  const out = {};
+  for (const [mg, g] of groups) {
+    out[mg] = { sets: g.sets, successRatio: g.sets > 0 ? g.ok / g.sets : null, avgRir: g.rirN > 0 ? g.rirSum / g.rirN : null };
+  }
+  return out;
+}
+
+/**
+ * Lernt pro Muskelgruppe eine eigene progressionsrate (V3, Erweiterung von §5.3):
+ * nur Gruppen mit genug Sätzen (minSets) werden angepasst; clamp wie user_params.
+ * ratio >= highAt (0,8) -> base × 1,1; ratio <= lowAt (0,5) -> base × 0,9; sonst base.
+ */
+export function learnMuscleRates(attainmentByGroup, baseRate, opts = {}) {
+  const minSets = opts.minSets ?? 6;
+  const highAt = opts.highAt ?? 0.8;
+  const lowAt = opts.lowAt ?? 0.5;
+  const min = CFG.ADAPTATION.progressionsrate.min;
+  const max = CFG.ADAPTATION.progressionsrate.max;
+  /** @type {Record<string, {rate:number, sets:number, successRatio:number|null, changed:boolean}>} */
+  const out = {};
+  for (const [mg, g] of Object.entries(attainmentByGroup ?? {})) {
+    if (!g || g.sets < minSets || g.successRatio == null) {
+      out[mg] = { rate: baseRate, sets: g?.sets ?? 0, successRatio: g?.successRatio ?? null, changed: false };
+      continue;
+    }
+    let rate = baseRate;
+    let changed = false;
+    if (g.successRatio >= highAt) {
+      rate = clampNum(baseRate * CFG.ADAPTATION.progressionsrate.learnFactor, min, max);
+      changed = rate !== baseRate;
+    } else if (g.successRatio <= lowAt) {
+      rate = clampNum(baseRate * CFG.ADAPTATION.progressionsrate.deloadFactor, min, max);
+      changed = rate !== baseRate;
+    }
+    out[mg] = { rate, sets: g.sets, successRatio: g.successRatio, changed };
+  }
+  return out;
+}
+
+/** progressionsrate für eine Muskelgruppe: gelernter Wert aus muscle_params, sonst user_params. */
+export function rateForMuscleGroup(db, userId, muscleGroup, fallbackRate) {
+  try {
+    const row = db.prepare('SELECT progressionsrate FROM muscle_params WHERE user_id = ? AND muscle_group = ?').get(userId, muscleGroup);
+    if (row && Number(row.progressionsrate) > 0) return Number(row.progressionsrate);
+  } catch {
+    // Tabelle existiert noch nicht (frische DB ohne Schema-Reload) -> fallback
+  }
+  return fallbackRate;
+}

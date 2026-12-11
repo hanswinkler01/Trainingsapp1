@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   api,
   todayISO,
+  type CardioLogRow,
   type Gamification,
   type NutritionSummary,
   type OplPercentiles,
@@ -10,7 +11,7 @@ import {
   type WorkoutLogRow,
   type ScheduleInfo,
 } from '../api';
-import { estimateExerciseMinutes, epley1RM, LIFT_EXERCISE_IDS, percentileOf } from '../../shared/algorithm.js';
+import { estimateExerciseMinutes, epley1RM, LIFT_EXERCISE_IDS, percentileOf, trimpLoad } from '../../shared/algorithm.js';
 import { ProgressBar } from './ProgressBar';
 import { RecoveryPanel } from './RecoveryPanel';
 import { IconFlame, IconUser, IconDumbbell } from './icons';
@@ -54,6 +55,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
   const [oplTable, setOplTable] = useState<OplPercentiles | null>(null);
   const [gam, setGam] = useState<Gamification | null>(null);
+  const [cardio, setCardio] = useState<CardioLogRow[]>([]);
 
   useEffect(() => {
     api.getNutritionSummary(todayISO()).then(setSummary).catch(console.error);
@@ -62,6 +64,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
     api.getLogDates().then((r) => setLogDates(new Set(r.dates))).catch(console.error); // alle Trainingstage für Streak/Marks
     api.getSchedule().then(setSchedule).catch(console.error);
     api.getGamification().then(setGam).catch(console.error); // V3: Level + Badges
+    api.getCardio().then((r) => setCardio(r.entries)).catch(console.error); // V3: Cardio-Chart (TRIMP)
     // OpenPowerlifting-Perzentile (statisch aus public/, ~6 KB) für die Kraftlevel-Anzeige
     fetch('/opl-percentiles.json')
       .then((r) => (r.ok ? (r.json() as Promise<OplPercentiles>) : null))
@@ -134,6 +137,23 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
       tonnage: dates.map((d) => Math.round((byDate.get(d)?.tonnage ?? 0) / 1000)),
     };
   }, [logs]);
+
+  // V3: Cardio-Chart — TRIMP pro Tag (hf_max = 220 − Alter, hf_ruhe 60)
+  const cardioChart = useMemo(() => {
+    const hfMax = profile.age ? 220 - profile.age : 190;
+    const byDate = new Map<string, number>();
+    for (const c of cardio) {
+      byDate.set(c.date, (byDate.get(c.date) ?? 0) + trimpLoad(c.dauer_min, c.hf_avg, 60, hfMax));
+    }
+    const dates = [...byDate.keys()].sort().slice(-14);
+    const in7d = cardio.filter((c) => new Date(c.date + 'T12:00:00') >= new Date(Date.now() - 6.5 * 86400000));
+    return {
+      spark: dates.map((d) => Math.round((byDate.get(d) ?? 0) * 10) / 10),
+      sessions7d: in7d.length,
+      trimp7d: Math.round(in7d.reduce((s, c) => s + trimpLoad(c.dauer_min, c.hf_avg, 60, hfMax), 0) * 10) / 10,
+      min7d: Math.round(in7d.reduce((s, c) => s + c.dauer_min, 0)),
+    };
+  }, [cardio, profile.age]);
 
   // Kraftlevel pro Wettkampf-Lift: bestes e1RM (Epley) aus den Logs + OPL-Perzentil
   const liftLevels = useMemo(() => {
@@ -301,6 +321,19 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           <Sparkline data={charts.tonnage} />
         </div>
       </section>
+
+      {/* V3: Cardio — TRIMP-Verlauf + 7-Tage-Summe */}
+      {cardio.length > 0 && (
+        <section className="card bg-base-100 border border-base-300 shadow-card p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-base-content/50">Cardio (TRIMP)</p>
+            <span className="badge badge-soft badge-secondary badge-xs font-mono">
+              7d: {cardioChart.sessions7d} Sessions · {cardioChart.min7d} min · {cardioChart.trimp7d} TRIMP
+            </span>
+          </div>
+          <Sparkline data={cardioChart.spark} />
+        </section>
+      )}
 
       {/* V3 Gamification: Level + Badges */}
       {gam && (

@@ -15,6 +15,7 @@ import {
   mondayOfISO,
   parseRepsRange,
   progressionGuards,
+  rateForMuscleGroup,
   shiftDateISO,
   weekIndexOf,
 } from '../../shared/algorithm.js';
@@ -307,15 +308,18 @@ workoutsRouter.post('/logs', (req, res) => {
   // im Wdh-Bereich UND rir <= rirZiel -> gewichtNeu = gewicht * (1 + progressionsrate),
   // Wdh zurück auf wdh_min. Guardrails zuerst (Spec §5.4): ACWR > acwr_hoch / Neueinsteiger
   // mit Muskelkater -> nie steigern.
-  const exRow = db.prepare('SELECT target_reps, target_rir FROM exercises WHERE id = ?').get(exerciseId) as {
+  const exRow = db.prepare('SELECT target_reps, target_rir, muscle_group FROM exercises WHERE id = ?').get(exerciseId) as {
     target_reps: string;
     target_rir: number;
+    muscle_group: string;
   };
   const [wdhMin, wdhMax] = parseRepsRange(exRow.target_reps);
   const setRows = db
     .prepare('SELECT weight_kg, reps, rir FROM workout_logs WHERE user_id = ? AND date = ? AND exercise_id = ? ORDER BY set_index')
     .all(req.userId as number, date, exerciseId) as { weight_kg: number; reps: number; rir: number | null }[];
   const params = ensureUserParams(db, req.userId as number) as { progressionsrate: number; acwr_hoch: number; rpe_limit: number };
+  // V3: per-Muskelgruppen-Rate (gelernt), fallback user_params
+  const progressionsrate = rateForMuscleGroup(db, req.userId as number, exRow.muscle_group, params.progressionsrate);
   const userRow = db.prepare('SELECT created_at FROM users WHERE id = ?').get(req.userId as number) as { created_at: string };
   const wochenAlt = weekIndexOf(userRow.created_at, date);
   const acwrVal = acwrFromDailyLoads(dailyLoads(db, req.userId as number, 28, date, hfZonesForUser(db, req.userId as number))).acwr;
@@ -328,7 +332,7 @@ workoutsRouter.post('/logs', (req, res) => {
     wdhMax,
     rirZiel: exRow.target_rir ?? 2,
     gewicht: baseWeight,
-    progressionsrate: params.progressionsrate,
+    progressionsrate,
     guard,
   });
   res.status(201).json({ log: row, progression });

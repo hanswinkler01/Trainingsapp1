@@ -239,7 +239,19 @@ CREATE TABLE IF NOT EXISTS exercise_locks (
   PRIMARY KEY (user_id, exercise_id)
 );
 
--- 18) cardio_logs: Cardio-Sessions (V2, Spec §3 logs.dauer_min/hf_avg) — Quelle Watch
+-- 18) muscle_params: per-Muskelgruppen-Lernen (V3) — eigene progressionsrate pro Muskelgruppe,
+--     gelernt aus Zielerreichung der letzten Wochen (Spec §5.3 erweitert)
+CREATE TABLE IF NOT EXISTS muscle_params (
+  user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  muscle_group     TEXT NOT NULL,
+  progressionsrate REAL NOT NULL DEFAULT 0.025,
+  success_ratio    REAL,                              -- letzter Stand Zielerreichung 0..1
+  sets             INTEGER NOT NULL DEFAULT 0,         -- Sätze im Lernfenster
+  updated_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, muscle_group)
+);
+
+-- 19) cardio_logs: Cardio-Sessions (V2, Spec §3 logs.dauer_min/hf_avg) — Quelle Watch
 --     (Health Connect) oder manuell. Fließt als TRIMP in die Tages-Belastung (ACWR) ein.
 CREATE TABLE IF NOT EXISTS cardio_logs (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
