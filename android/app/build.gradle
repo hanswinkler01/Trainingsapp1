@@ -36,8 +36,10 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
-    // V2: Health Connect SDK (Watch-Daten: Schlaf, HRV, Schritte, HF, Exercise-Sessions)
-    implementation "androidx.health.connect:health-connect-client:1.2.0"
+    // V2: Health Connect SDK (Watch-Daten) + Coroutines (suspend readRecords)
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+    // Artefakt: androidx.health.connect:connect-client (1.1.0 = letzter stabiler Release)
+    implementation "androidx.health.connect:connect-client:1.1.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

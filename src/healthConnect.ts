@@ -31,7 +31,7 @@ export interface WatchSyncPayload {
 
 interface HealthConnectPlugin {
   isAvailable(): Promise<{ available: boolean }>;
-  requestPermissions(): Promise<{ granted: boolean }>;
+  requestHealthPermissions(): Promise<{ granted: boolean }>;
   readLastNDays(options: { days: number }): Promise<WatchSyncPayload>;
 }
 
@@ -51,7 +51,7 @@ export async function readWatchLastDays(days = 7): Promise<WatchSyncPayload> {
   if (!avail.available) {
     throw new Error('Health Connect nicht verfügbar — Android 14+ (integriert) oder Health-Connect-App installieren');
   }
-  const perm = await HealthConnect.requestPermissions();
+  const perm = await HealthConnect.requestHealthPermissions();
   if (!perm.granted) {
     throw new Error('Health-Connect-Berechtigungen nicht vollständig erteilt');
   }
