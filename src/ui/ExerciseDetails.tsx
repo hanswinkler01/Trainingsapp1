@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, type ExerciseDetails as ExerciseDetailsData } from '../api';
+import { Btn } from './components';
 
 /**
  * ExerciseDetailsPanel — aufklappbare Anleitung zu einer Übung (lazy geladen, gecacht):
@@ -42,12 +43,12 @@ export function ExerciseDetailsPanel({
   return (
     <div className="mt-1">
       {onToggle === undefined && (
-        <button type="button" className="btn btn-ghost btn-xs px-1 text-primary" aria-expanded={open} onClick={() => void toggle()}>
+        <Btn variant="ghost" size="xs" className="px-1 text-primary" aria-expanded={open} onClick={() => void toggle()}>
           Anleitung {open ? '▴' : '▾'}
-        </button>
+        </Btn>
       )}
       {open && (
-        <div className="mt-1 rounded-lg border border-base-300 bg-base-200 p-3 text-sm">
+        <div className="mt-1 rounded-btn border border-base-300 bg-base-200 p-3 text-sm">
           {data === undefined && <p className="text-xs text-base-content/50">lade…</p>}
           {data === null && <p className="text-xs text-base-content/50">Keine Anleitung hinterlegt.</p>}
           {data && (
@@ -66,7 +67,7 @@ export function ExerciseDetailsPanel({
                 </p>
               )}
               {data.source && (
-                <p className="mt-1 text-[10px] text-base-content/40">
+                <p className="mt-1 text-xs text-base-content/40">
                   Quelle:{' '}
                   {data.source.startsWith('http') ? (
                     <a className="link" href={data.source} target="_blank" rel="noreferrer">

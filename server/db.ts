@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { seedExercisesIfEmpty, seedCardioMobilityIfMissing } from './seedExercises.js';
+import { seedExercisesIfEmpty, seedCardioMobilityIfMissing, seedMissingExercises } from './seedExercises.js';
 import { seedExerciseDetailsIfEmpty } from './seedExerciseDetails.js';
 
 /**
@@ -39,8 +39,9 @@ export function getDb(): DatabaseSync {
   const schema = readFileSync(path.join(SERVER_DIR, 'schema.sql'), 'utf8');
   db.exec(schema);
   migrate(db);
-  seedExercisesIfEmpty(db); // 40 Grundübungen, nur wenn `exercises` leer ist
+  seedExercisesIfEmpty(db); // Grundübungen, nur wenn `exercises` leer ist
   seedCardioMobilityIfMissing(db); // V3: Cardio-/Mobility-Übungen per INSERT OR IGNORE nachziehen
+  seedMissingExercises(db); // V2a: neue Kraftübungen + muscle_secondary per INSERT OR IGNORE / UPDATE nachziehen
   seedExerciseDetailsIfEmpty(db); // Übungs-Anleitungen (Wikipedia), nur wenn `exercise_details` leer ist
   assignLegacyData(db); // legacy Daten (user_id NULL) dem ersten User zuordnen
   return db;
@@ -92,7 +93,7 @@ export function migrate(database: DatabaseSync): void {
         user_id             INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
         meso_cycle_index    INTEGER NOT NULL DEFAULT 1,
         goal                TEXT NOT NULL DEFAULT 'general'
-                            CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance')),
+                            CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance','ausdauer')),
         sex                 TEXT CHECK (sex IN ('m','w')),
         age                 INTEGER,
         height_cm           REAL,
@@ -172,6 +173,7 @@ export function migrate(database: DatabaseSync): void {
         id            TEXT PRIMARY KEY,
         name          TEXT NOT NULL,
         muscle_group  TEXT NOT NULL CHECK (muscle_group IN ('chest','back','legs','shoulders','arms','core','cardio')),
+        muscle_secondary TEXT CHECK (muscle_secondary IS NULL OR muscle_secondary IN ('chest','back','legs','shoulders','arms','core','cardio')),
         category      TEXT NOT NULL CHECK (category IN ('compound','isolation')),
         kategorie     TEXT NOT NULL DEFAULT 'kraft' CHECK (kategorie IN ('kraft','cardio','mobility')),
         equipment     TEXT NOT NULL CHECK (equipment IN ('barbell','dumbbell','machine','cable','bodyweight')),
@@ -187,10 +189,58 @@ export function migrate(database: DatabaseSync): void {
     `);
     database.exec('PRAGMA foreign_keys = ON;');
   }
+  // V2a: exercises um muscle_secondary (sekundäre Muskelgruppe für Austauschübungen) ergänzen
+  if (hasTable(database, 'exercises') && !hasColumn(database, 'exercises', 'muscle_secondary')) {
+    database.exec(
+      "ALTER TABLE exercises ADD COLUMN muscle_secondary TEXT CHECK (muscle_secondary IS NULL OR muscle_secondary IN ('chest','back','legs','shoulders','arms','core','cardio'))",
+    );
+  }
   // V3: plan_exercises um dauer_min/hf_ziel (geplante Cardio-Einheit) ergänzen
   if (hasTable(database, 'plan_exercises') && !hasColumn(database, 'plan_exercises', 'dauer_min')) {
     database.exec('ALTER TABLE plan_exercises ADD COLUMN dauer_min INTEGER');
     database.exec('ALTER TABLE plan_exercises ADD COLUMN hf_ziel INTEGER');
+  }
+
+  // V2a: cardio_logs um gefuehl (1–5, manuelles Cardio-Logging) ergänzen
+  if (hasTable(database, 'cardio_logs') && !hasColumn(database, 'cardio_logs', 'gefuehl')) {
+    database.exec('ALTER TABLE cardio_logs ADD COLUMN gefuehl INTEGER CHECK (gefuehl BETWEEN 1 AND 5)');
+  }
+
+  // V2a: user_profile.goal um 'ausdauer' (Ausdauerziel -> 3x Cardio/Woche) erweitern.
+  // CHECK-Constraints lassen sich in SQLite nicht per ALTER ändern -> Tabelle kontrolliert
+  // neu aufbauen (Spalten dynamisch aus PRAGMA table_info, damit Alt-Spaltenstände passen).
+  const profileSql = database
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_profile'")
+    .get() as { sql: string } | undefined;
+  if (profileSql && !profileSql.sql.includes("'ausdauer'")) {
+    const cols = (database.prepare('PRAGMA table_info(user_profile)').all() as { name: string }[]).map((c) => c.name);
+    const colList = cols.join(', ');
+    database.exec('PRAGMA foreign_keys = OFF;');
+    database.exec(`
+      DROP TABLE IF EXISTS user_profile_new;
+      CREATE TABLE user_profile_new (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id             INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+        meso_cycle_index    INTEGER NOT NULL DEFAULT 1,
+        goal                TEXT NOT NULL DEFAULT 'general'
+                            CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance','ausdauer')),
+        sex                 TEXT CHECK (sex IN ('m','w')),
+        age                 INTEGER,
+        height_cm           REAL,
+        weight_kg           REAL NOT NULL,
+        body_fat_pct        REAL,
+        pal                 REAL NOT NULL DEFAULT 1.55,
+        calorie_target_kcal INTEGER NOT NULL,
+        protein_g           INTEGER NOT NULL,
+        carbs_g             INTEGER NOT NULL,
+        fat_g               INTEGER NOT NULL,
+        updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO user_profile_new (${colList}) SELECT ${colList} FROM user_profile;
+      DROP TABLE user_profile;
+      ALTER TABLE user_profile_new RENAME TO user_profile;
+    `);
+    database.exec('PRAGMA foreign_keys = ON;');
   }
 }
 

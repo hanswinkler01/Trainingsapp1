@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS user_profile (
   user_id             INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   meso_cycle_index    INTEGER NOT NULL DEFAULT 1,     -- aktueller Mesozyklus (0-basiert intern, ab 1 = Ziel greift, N2)
   goal                TEXT NOT NULL DEFAULT 'general'
-                      CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance')),
+                      CHECK (goal IN ('muscle','fat_loss','general','recomp','maintenance','ausdauer')), -- V2: 'ausdauer' = Ausdauerziel (3x Cardio/Woche)
   sex                 TEXT CHECK (sex IN ('m','w')),
   age                 INTEGER,
   height_cm           REAL,
@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS exercises (
   id            TEXT PRIMARY KEY,                    -- Slug, z. B. 'barbell_bench'
   name          TEXT NOT NULL,                       -- z. B. 'Bankdrücken Langhantel'
   muscle_group  TEXT NOT NULL CHECK (muscle_group IN ('chest','back','legs','shoulders','arms','core','cardio')),
+  muscle_secondary TEXT CHECK (muscle_secondary IS NULL OR muscle_secondary IN ('chest','back','legs','shoulders','arms','core','cardio')), -- V2a: sekundär angesprochene Muskelgruppe (für Austauschübungen)
   category      TEXT NOT NULL CHECK (category IN ('compound','isolation')),  -- Grundübung / Isolationsübung
   kategorie     TEXT NOT NULL DEFAULT 'kraft' CHECK (kategorie IN ('kraft','cardio','mobility')),
   equipment     TEXT NOT NULL CHECK (equipment IN ('barbell','dumbbell','machine','cable','bodyweight')),
@@ -259,7 +260,34 @@ CREATE TABLE IF NOT EXISTS cardio_logs (
   date       TEXT NOT NULL,                       -- ISO yyyy-mm-dd
   dauer_min  REAL NOT NULL CHECK (dauer_min > 0),
   hf_avg     REAL,                                -- Ø Herzfrequenz der Session (null = unbekannt)
+  gefuehl    INTEGER CHECK (gefuehl BETWEEN 1 AND 5), -- V2a: Gefühl 1–5 (optional, manuelles Logging)
   quelle     TEXT NOT NULL DEFAULT 'watch',       -- 'watch' (Health Connect) | 'app' (manuell)
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_cardio_logs_user ON cardio_logs(user_id, date);
+
+-- 20) mobility_logs: Mobility-Sessions (V2a, Spec: Logging Dauer + Kater 0–3) — fließen als
+--     dauer_min × 2 in die Tages-Belastung (mobilityLoad) ein. Kater wird zusätzlich als
+--     body_metrics.muskelkater des Tages gespiegelt (Wochen-Update Deload-Regel Kater-Ø > 2).
+CREATE TABLE IF NOT EXISTS mobility_logs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL,                      -- ISO yyyy-mm-dd
+  exercise_id TEXT REFERENCES exercises(id),      -- geplante Mobility-Übung (null = freie Session)
+  dauer_min   REAL NOT NULL CHECK (dauer_min > 0),
+  kater       INTEGER CHECK (kater BETWEEN 0 AND 3), -- Muskelkater 0–3 zum Zeitpunkt der Session (optional)
+  quelle      TEXT NOT NULL DEFAULT 'app',        -- 'app' (manuell); Watch liefert keine Mobility-Sessions
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_mobility_logs_user ON mobility_logs(user_id, date);
+
+-- 21) workout_adds: ad-hoc zur Trainingseinheit hinzugefügte Übungen (pro User + Datum,
+--     z. B. "heute Lust auf …") — wird in dayPlan an den Tagesplan angehängt.
+--     Entfernen läuft über die bestehenden workout_drops.
+CREATE TABLE IF NOT EXISTS workout_adds (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL,                       -- ISO yyyy-mm-dd
+  exercise_id TEXT NOT NULL REFERENCES exercises(id),
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, date, exercise_id)
+);

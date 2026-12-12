@@ -11,8 +11,8 @@ import type { Equipment, Experience, Goal } from './types.ts';
  * Spec-Referenzen beziehen sich auf den MCI-Re-Engineering-Brief (T1–T18, N1–N10).
  */
 
-/** Ziele inkl. Spec-Erweiterung (MCI: MUSCLE_GAIN | FAT_LOSS | RECOMP | MAINTENANCE). */
-export type EngineGoal = Goal | 'recomp' | 'maintenance';
+/** Ziele inkl. Spec-Erweiterung (MCI: MUSCLE_GAIN | FAT_LOSS | RECOMP | MAINTENANCE) + V2: Ausdauerziel. */
+export type EngineGoal = Goal | 'recomp' | 'maintenance' | 'ausdauer';
 export type Sex = 'm' | 'w';
 
 // ============================================================================
@@ -88,16 +88,16 @@ export const CFG = {
     PAL_LEVELS: [1.2, 1.375, 1.55, 1.725, 1.9], // PAL-Stufen nach DGE
     KCAL_PER_KG: 7700, // Energiegehalt von 1 kg Körperfett
     /** Protein-Ziel in g/kg Körpergewicht, je nach Trainingsziel (Spec N8). */
-    PROTEIN_G_PER_KG: { muscle: 2.15, fat_loss: 1.9, recomp: 1.8, general: 1.6, maintenance: 1.4 } as Record<EngineGoal, number>,
+    PROTEIN_G_PER_KG: { muscle: 2.15, fat_loss: 1.9, recomp: 1.8, general: 1.6, maintenance: 1.4, ausdauer: 1.7 } as Record<EngineGoal, number>,
     FAT_MIN_PCT: 0.2, // Fett mindestens 20 % der Zielkalorien (Spec N8)
     KCAL_PRO_G: { protein: 4, carbs: 4, fat: 9 }, // Atwater-Faktoren
     /** Zieltempo in % Körpergewicht pro Woche (Spec N6: 0,25–0,5 %). Negativ = Abnahme. */
-    TARGET_TEMPO_PCT: { fat_loss: -0.005, muscle: 0.0025, recomp: 0.001, general: 0.002, maintenance: 0 } as Record<EngineGoal, number>,
+    TARGET_TEMPO_PCT: { fat_loss: -0.005, muscle: 0.0025, recomp: 0.001, general: 0.002, maintenance: 0, ausdauer: 0 } as Record<EngineGoal, number>,
     TEMPO_TOLERANCE_PCT: 0.0025, // Toleranzband um das Zieltempo (± % Körpergewicht/Woche)
     ADJUST_STEP_KCAL: 150, // Anpassungsschritt bei Kursabweichung (Spec N6: 100–200 kcal)
     DEFICIT_PCT_AFTER_MESO1: 0.15, // sanftes Defizit erst nach dem 1. Mesozyklus (Spec N2)
     DEFICIT_MAX_KCAL: 500, // Defizit-Deckel
-    SURPLUS_KCAL: { muscle: 300, general: 150, fat_loss: 0, recomp: 0, maintenance: 0 } as Record<EngineGoal, number>, // Überschuss je Ziel
+    SURPLUS_KCAL: { muscle: 300, general: 150, fat_loss: 0, recomp: 0, maintenance: 0, ausdauer: 100 } as Record<EngineGoal, number>, // Überschuss je Ziel
     MIN_KCAL: 1200, // absolutes Kalorien-Floor
     SPORT: {
       cardioAnrechnung: 1.0, // Cardio-Einheiten werden voll angerechnet (Spec N7, z. B. 277 kcal)
@@ -131,5 +131,24 @@ export const CFG = {
     newUserKaterMax: 1,
     learnWeeks: [4, 8] as [number, number], // 5.3: user_params aus den letzten 4–8 Wochen
     painVolumeFactor: 0.5, // Guardrail Schmerzen: Volumen halbieren
+    // --- V2: Cardio + Mobility (Plan-Generator, Tages-Load, Wochen-Update) ---
+    cardioSessionsPerWeek: 2, // V2: Cardio 2x/Woche …
+    cardioSessionsPerWeekAusdauer: 3, // … 3x bei Ausdauerziel (goal 'ausdauer')
+    mobilitySessionsPerWeek: 3, // V2: Mobility 3x/Woche
+    cardioDauerRange: [20, 45] as [number, number], // geplante Cardio-Dauer in min (Rotation innerhalb des Bereichs)
+    mobilityDauerRange: [10, 15] as [number, number], // geplante Mobility-Dauer in min
+    cardioDauerMax: 90, // Obergrenze nach Dauer-Progression
+    mobilityDauerMax: 30, // Obergrenze nach Dauer-Progression
+    hfZone2Pct: [0.6, 0.7] as [number, number], // HF-Zone 2 als Anteil der HFmax (60–70 %)
+    hfZielPct: 0.65, // plan_items.hf_ziel = Mitte der Zone 2
+    // V2 Wochen-Update: Deload skaliert Kraft × 0,8 UND Cardio-Dauer × 0,8; Mobility bleibt
+    // konstant (außer Kater-Ø > katerMaxAvg -> mobilityDeloadMin)
+    mobilityDeloadMin: 10, // Mobility-Dauer in der Deload-Woche bei Kater-Ø > 2
+    // V2 Progression nur über Dauer: +dauerProgressionMin alle dauerProgressionEveryNWeeks
+    // Wochen, wenn ACWR < dauerProgressionAcwrBelow (Kraft progressiert weiterhin über Gewicht)
+    dauerProgressionMin: 5,
+    dauerProgressionEveryNWeeks: 2,
+    dauerProgressionAcwrBelow: 1.0,
+    dauerBonusMax: 30, // Deckel für den akkumulierten Dauer-Bonus (min)
   },
 };

@@ -137,7 +137,7 @@ profileRouter.put('/', (req, res) => {
 
 // Zyklus-Ziel ändern (Muskelaufbau/Fettabbau/Halten …) — Kalorienziel + Makros werden
 // sofort neu gerechnet (N2: Defizit/Überschuss je Ziel ab meso_cycle_index >= 1)
-const GOALS = ['muscle', 'fat_loss', 'general', 'recomp', 'maintenance'];
+const GOALS = ['muscle', 'fat_loss', 'general', 'recomp', 'maintenance', 'ausdauer']; // V2: Ausdauerziel (3x Cardio/Woche)
 profileRouter.put('/goal', (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const goal = String(b.goal ?? '');

@@ -3,6 +3,7 @@ import { api, type EquipmentInfo, type ProfileRow, type ScheduleInfo, type User 
 import { IconUser } from './icons';
 import { AppUpdateCard } from './AppUpdateCard';
 import { WeightTracker } from './WeightTracker';
+import { Card, Btn, Btn3d, Select3d } from './components';
 
 /**
  * Einstellungen — Account (Multi-User-Login), Profil-Übersicht, Zyklus-Ziel
@@ -17,6 +18,7 @@ const GOAL_LABELS: Record<string, string> = {
   maintenance: 'Halten',
   recomp: 'Recomposition',
   general: 'Allgemein fit',
+  ausdauer: 'Ausdauer (3× Cardio/Woche)', // V2
 };
 
 const EQUIPMENT_LABELS: Record<string, string> = {
@@ -150,63 +152,63 @@ export function Settings({
       </header>
 
       {/* Account */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Account</h2>
         <dl className="mt-2 grid grid-cols-1 gap-2 text-sm">
-          <div className="rounded-lg bg-base-200 px-3 py-2">
+          <div className="rounded-btn bg-base-200 px-3 py-2">
             <dt className="text-xs text-base-content/50">Name</dt>
             <dd className="font-medium">
               {user.name} {user.isDeveloper && <span className="badge badge-primary badge-sm ml-1">Entwickler</span>}
             </dd>
           </div>
-          <div className="rounded-lg bg-base-200 px-3 py-2">
+          <div className="rounded-btn bg-base-200 px-3 py-2">
             <dt className="text-xs text-base-content/50">E-Mail</dt>
             <dd className="font-medium">{user.email}</dd>
           </div>
         </dl>
-        <button className="btn btn-outline mt-3 w-full" onClick={() => void logout()}>
+        <Btn variant="outline" className="mt-3 w-full" onClick={() => void logout()}>
           Abmelden
-        </button>
-      </section>
+        </Btn>
+      </Card>
 
       {/* App-Update (nur in der installierten APK sichtbar) */}
       <AppUpdateCard />
 
       {/* Dein Profil */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Dein Profil</h2>
         <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-          <div className="rounded-lg bg-base-200 px-3 py-2">
+          <div className="rounded-btn bg-base-200 px-3 py-2">
             <dt className="text-xs text-base-content/50">Ziel</dt>
             <dd className="font-medium">{profile.goal}</dd>
           </div>
-          <div className="rounded-lg bg-base-200 px-3 py-2">
+          <div className="rounded-btn bg-base-200 px-3 py-2">
             <dt className="text-xs text-base-content/50">Gewicht</dt>
             <dd className="font-medium">{profile.weight_kg} kg</dd>
           </div>
-          <div className="rounded-lg bg-base-200 px-3 py-2">
+          <div className="rounded-btn bg-base-200 px-3 py-2">
             <dt className="text-xs text-base-content/50">Kalorienziel</dt>
             <dd className="font-medium">{profile.calorie_target_kcal} kcal</dd>
           </div>
-          <div className="rounded-lg bg-base-200 px-3 py-2">
+          <div className="rounded-btn bg-base-200 px-3 py-2">
             <dt className="text-xs text-base-content/50">Makros P/C/F</dt>
             <dd className="font-medium">
               {profile.protein_g}/{profile.carbs_g}/{profile.fat_g} g
             </dd>
           </div>
         </dl>
-      </section>
+      </Card>
 
       {/* Zyklus-Ziel */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Zyklus</h2>
         <p className="mt-0.5 text-xs text-base-content/60">
           Aktueller Mesozyklus: Nr. {Math.max(1, profile.meso_cycle_index)} (6 Wochen). Das Zyklus-Ziel steuert Kalorienziel
           &amp; Makros (N2: ab Zyklus 1 Überschuss/Defizit).
         </p>
         <div className="mt-3 flex items-center gap-2">
-          <select
-            className="select field-3d flex-1 text-sm"
+          <Select3d
+            className="flex-1 text-sm"
             value={goal}
             disabled={goalSaving}
             onChange={(e) => void changeGoal(e.target.value)}
@@ -217,14 +219,14 @@ export function Settings({
                 {label}
               </option>
             ))}
-          </select>
+          </Select3d>
           {goalSaving && <span className="text-xs text-base-content/50">rechnet…</span>}
         </div>
         {goalMsg && <p className="mt-2 text-xs text-success">{goalMsg}</p>}
-      </section>
+      </Card>
 
       {/* Equipment */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Equipment</h2>
         <p className="mt-0.5 text-xs text-base-content/60">
           Wähle, welches Gerät dir zur Verfügung steht — Übungen und Alternativen werden danach gefiltert.
@@ -233,28 +235,30 @@ export function Settings({
           {(equipment?.all ?? Object.keys(EQUIPMENT_LABELS)).map((eq) => {
             const active = equipmentSelected.has(eq);
             return (
-              <button
+              <Btn
                 key={eq}
-                className={`btn btn-sm rounded-full ${active ? 'btn-primary' : 'btn-outline'}`}
+                size="sm"
+                className="rounded-full"
+                variant={active ? 'primary' : 'outline'}
                 aria-pressed={active}
                 onClick={() => toggleEquipment(eq)}
               >
                 {EQUIPMENT_LABELS[eq] ?? eq}
-              </button>
+              </Btn>
             );
           })}
         </div>
-        <button
-          className="btn btn-3d btn-primary mt-3 w-full"
+        <Btn3d
+          className="mt-3 w-full"
           disabled={equipmentSaving || equipmentSelected.size === 0}
           onClick={() => void saveEquipment()}
         >
           {equipmentSaving ? 'Speichere…' : 'Equipment speichern'}
-        </button>
-      </section>
+        </Btn3d>
+      </Card>
 
       {/* Körpergewicht */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Körpergewicht</h2>
         <p className="mt-0.5 text-xs text-base-content/60">
           Täglich wiegen — der Verlauf zeigt die Entwicklung. Heutiges Gewicht übernimmt das Profil automatisch.
@@ -262,34 +266,36 @@ export function Settings({
         <div className="mt-3">
           <WeightTracker initialWeight={profile.weight_kg} onChanged={reloadProfile} />
         </div>
-      </section>
+      </Card>
 
       {/* Trainingstage wählen */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Trainingstage</h2>
         <p className="mt-0.5 text-xs text-base-content/60">An welchen Wochentagen willst du trainieren?</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {WD_LABELS.map((label, wd) => {
             const active = selected.has(wd);
             return (
-              <button
+              <Btn
                 key={label}
-                className={`btn btn-sm rounded-full ${active ? 'btn-primary' : 'btn-outline'}`}
+                size="sm"
+                className="rounded-full"
+                variant={active ? 'primary' : 'outline'}
                 aria-pressed={active}
                 onClick={() => toggle(wd)}
               >
                 {label}
-              </button>
+              </Btn>
             );
           })}
         </div>
-        <button
-          className="btn btn-3d btn-primary mt-3 w-full"
+        <Btn3d
+          className="mt-3 w-full"
           disabled={saving || selected.size === 0}
           onClick={() => void saveDays()}
         >
           {saving ? 'Speichere…' : 'Trainingstage speichern'}
-        </button>
+        </Btn3d>
 
         {/* Verschiebungen */}
         {schedule && schedule.overrides.length > 0 && (
@@ -297,55 +303,56 @@ export function Settings({
             <h3 className="text-sm font-semibold">Verschobene Trainings</h3>
             <ul className="mt-1 space-y-1">
               {schedule.overrides.map((o) => (
-                <li key={o.date} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2 text-sm">
+                <li key={o.date} className="flex items-center justify-between rounded-btn bg-base-200 px-3 py-2 text-sm">
                   <span>
                     {o.date}: {o.weekday < 0 ? 'Ruhetag' : (schedule.days.find((d) => d.weekday === o.weekday)?.label ?? 'Training')}
                   </span>
-                  <button
-                    className="btn btn-ghost btn-xs text-error"
+                  <Btn
+                    variant="ghost"
+                    size="xs"
                     aria-label="Verschiebung aufheben"
                     onClick={async () => setSchedule(await api.deleteOverride(o.date))}
                   >
                     ✕
-                  </button>
+                  </Btn>
                 </li>
               ))}
             </ul>
           </div>
         )}
-      </section>
+      </Card>
 
       {/* Onboarding neu starten */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Onboarding</h2>
         <p className="mt-1 text-sm text-base-content/60">
           Profil-Setup (Ziel, Alter, Größe, Gewicht, PAL) von vorne durchlaufen — deine bisherigen Logs bleiben erhalten.
         </p>
-        <button className="btn btn-3d btn-outline btn-primary mt-3 w-full" onClick={() => void restartOnboarding()} disabled={resetting}>
+        <Btn3d variant="outline" className="mt-3 w-full" onClick={() => void restartOnboarding()} disabled={resetting}>
           {resetting ? '…' : 'Onboarding neu starten'}
-        </button>
-      </section>
+        </Btn3d>
+      </Card>
 
       {/* Backup nur für Entwickler (DB enthält alle Nutzerdaten) */}
       {user.isDeveloper && (
-        <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+        <Card compact>
           <h2 className="font-semibold">Backup</h2>
           <p className="mt-1 text-sm text-base-content/60">
             Sichert die komplette Datenbank (fitness.db) als Datei auf dein Gerät. Nur für Entwicklerzugänge freigeschaltet.
           </p>
-          <a className="btn btn-3d btn-primary mt-3 w-full" href="/api/backup" download>
+          <a className="btn btn-3d mt-3 w-full" href="/api/backup" download>
             Datenbank-Backup herunterladen
           </a>
-        </section>
+        </Card>
       )}
 
       {/* Rechtliches */}
-      <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+      <Card compact>
         <h2 className="font-semibold">Rechtliches</h2>
-        <button className="btn btn-ghost btn-sm mt-1 justify-start px-0" onClick={onShowDatenschutz}>
+        <Btn variant="ghost" size="sm" className="mt-1 justify-start px-0" onClick={onShowDatenschutz}>
           Datenschutzerklärung
-        </button>
-      </section>
+        </Btn>
+      </Card>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError, api, todayISO, type WeightEntry } from '../api';
+import { Btn, Btn3d, Input3d } from './components';
 
 /**
  * Gewichts-Tracker — tägliches Wiegen mit Verlauf.
@@ -73,24 +74,24 @@ export function WeightTracker({ initialWeight, onChanged }: { initialWeight: num
       <div className="flex items-end gap-2">
         <label className="block flex-1 text-sm">
           Datum
-          <input type="date" className="input field-3d mt-1 w-full" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
+          <Input3d type="date" className="mt-1 w-full" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label className="block w-28 text-sm">
           Gewicht (kg)
-          <input
+          <Input3d
             type="number"
             step="0.1"
             min="20"
             max="500"
-            className="input field-3d mt-1 w-full"
+            className="mt-1 w-full"
             value={weight}
             onChange={(e) => setWeight(e.target.value)}
           />
         </label>
       </div>
-      <button className="btn btn-3d btn-primary mt-3 w-full" onClick={() => void save()} disabled={saving || !weight}>
+      <Btn3d className="mt-3 w-full" onClick={() => void save()} disabled={saving || !weight}>
         {saving ? 'Speichere…' : todayEntry ? 'Gewicht für heute anpassen' : 'Gewicht eintragen'}
-      </button>
+      </Btn3d>
       {msg && <p className="mt-2 text-sm text-base-content/60">{msg}</p>}
 
       {todayEntry && (
@@ -111,7 +112,7 @@ export function WeightTracker({ initialWeight, onChanged }: { initialWeight: num
           <svg viewBox="0 0 100 38" className="h-24 w-full" preserveAspectRatio="none" aria-hidden="true">
             <polyline points={chart.pts} fill="none" stroke="var(--p)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <div className="mt-1 flex justify-between text-[11px] text-base-content/50">
+          <div className="mt-1 flex justify-between text-xs text-base-content/50">
             <span>
               {chart.first} · {chart.min.toFixed(1)} kg
             </span>
@@ -125,13 +126,13 @@ export function WeightTracker({ initialWeight, onChanged }: { initialWeight: num
       {entries.length > 0 && (
         <ul className="mt-3 max-h-44 space-y-1 overflow-y-auto">
           {[...entries].reverse().slice(0, 10).map((e) => (
-            <li key={e.date} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-1.5 text-sm">
+            <li key={e.date} className="flex items-center justify-between rounded-btn bg-base-200 px-3 py-1.5 text-sm">
               <span className="text-base-content/70">{e.date}</span>
               <span className="flex items-center gap-2">
                 <strong>{e.weight_kg} kg</strong>
-                <button className="btn btn-ghost btn-xs text-error" aria-label={`Eintrag ${e.date} löschen`} onClick={() => void remove(e.date)}>
+                <Btn variant="ghost" size="xs" aria-label={`Eintrag ${e.date} löschen`} onClick={() => void remove(e.date)}>
                   ✕
-                </button>
+                </Btn>
               </span>
             </li>
           ))}

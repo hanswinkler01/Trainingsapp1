@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, type User } from '../api';
+import { Card, Btn } from './components';
 
 /**
  * Datenschutzerklärung — als Overlay (die App hat keine Router-Seiten, sondern Tabs).
@@ -36,20 +37,20 @@ export function Datenschutz({
       <div className="mx-auto max-w-2xl space-y-4 px-4 py-6 sm:px-6">
         <div className="flex items-start justify-between">
           <h1 className="text-2xl font-bold">Datenschutzerklärung</h1>
-          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Schließen">
+          <Btn variant="ghost" size="sm" onClick={onClose} aria-label="Schließen">
             ✕
-          </button>
+          </Btn>
         </div>
 
-        <section className="card border border-base-300 bg-base-100 p-5 shadow-card">
+        <Card>
           <h2 className="font-semibold">1. Verantwortlicher</h2>
           <p className="mt-1 text-sm leading-relaxed">
             Hans Winkler, E-Mail: <a className="link" href="mailto:h.winkler01@outlook.de">h.winkler01@outlook.de</a> —
             verantwortlich für die Verarbeitung deiner personenbezogenen Daten in dieser App (Traningsapp).
           </p>
-        </section>
+        </Card>
 
-        <section className="card border border-base-300 bg-base-100 p-5 shadow-card">
+        <Card>
           <h2 className="font-semibold">2. Welche Daten verarbeitet werden</h2>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-relaxed">
             <li>
@@ -83,34 +84,34 @@ export function Datenschutz({
             <strong>an keine dritte Stelle weitergegeben</strong>. Es gibt <strong>keine Cookies, kein Tracking und keine
             Analyse-Tools</strong> — das Login-Token liegt nur in deinem Browser (localStorage).
           </p>
-        </section>
+        </Card>
 
-        <section className="card border border-base-300 bg-base-100 p-5 shadow-card">
+        <Card>
           <h2 className="font-semibold">3. Zweck und Rechtsgrundlage</h2>
           <p className="mt-1 text-sm leading-relaxed">
             Verarbeitung zur Bereitstellung der App (Account, Speichern deiner Daten): Art. 6 Abs. 1 lit. b DSGVO
             (Vertragserfüllung). Die Einwilligung zur Speicherung holst du bei der Registrierung aktiv ein.
           </p>
-        </section>
+        </Card>
 
-        <section className="card border border-base-300 bg-base-100 p-5 shadow-card">
+        <Card>
           <h2 className="font-semibold">4. Hosting</h2>
           <p className="mt-1 text-sm leading-relaxed">
             Hetzner Online GmbH, Falkenstein, Deutschland (AVV vorhanden). Die SQLite-Datenbank liegt ausschließlich auf diesem
             Server in Deutschland. Tägliches Backup, Aufbewahrung 14 Tage.
           </p>
-        </section>
+        </Card>
 
-        <section className="card border border-base-300 bg-base-100 p-5 shadow-card">
+        <Card>
           <h2 className="font-semibold">5. Speicherdauer</h2>
           <p className="mt-1 text-sm leading-relaxed">
             Bis zur Löschung deines Accounts bzw. solange du die App nutzt. Beim Löschen des Accounts werden alle deine Daten —
             inklusive Workout-Logs, Ernährungs- und Gewichtsdaten — unwiderruflich entfernt. Backups werden nach 14 Tagen
             automatisch gelöscht.
           </p>
-        </section>
+        </Card>
 
-        <section className="card border border-base-300 bg-base-100 p-5 shadow-card">
+        <Card>
           <h2 className="font-semibold">6. Deine Rechte</h2>
           <p className="mt-1 text-sm leading-relaxed">
             Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit, Widerruf einer Einwilligung
@@ -118,9 +119,9 @@ export function Datenschutz({
           </p>
           {user && (
             <div className="pt-3">
-              <button className="btn btn-error btn-sm" onClick={() => void onDeleteAccount()} disabled={deleting}>
+              <Btn variant="error" size="sm" onClick={() => void onDeleteAccount()} disabled={deleting}>
                 {deleting ? 'Lösche…' : 'Account löschen (alle Daten entfernen)'}
-              </button>
+              </Btn>
               {msg && <p className="mt-2 text-sm text-error">{msg}</p>}
             </div>
           )}
@@ -129,7 +130,7 @@ export function Datenschutz({
               Zum Löschen deines Accounts: anmelden und dann hier den Button nutzen — oder per E-Mail an den Verantwortlichen.
             </p>
           )}
-        </section>
+        </Card>
 
         <p className="pb-8 text-sm text-base-content/60">Stand: Dezember 2026. Änderungen dieser Erklärung werden an dieser Stelle veröffentlicht.</p>
       </div>

@@ -623,8 +623,12 @@ export function applyPainGuard(items, lockedExerciseIds) {
  *   params,              // { progressionsrate, acwr_hoch, rpe_limit }
  *   wochenAlt,           // Wochen seit Registrierung (Guardrail Neueinsteiger)
  * }
- * Rückgabe: { woche, phase: 'aufbau'|'deload', volumeFactor, acwr, acute, chronic,
+ * Rückgabe: { woche, phase: 'aufbau'|'deload', volumeFactor, kraftFactor, cardioDauerFactor,
+ *             mobilityDauerMin, dauerProgressionMin, acwr, acute, chronic,
  *             rpeAvg, schlafAvg, katerAvg, reasons, progressed, paramsNeu }
+ * V2: kraftFactor/cardioDauerFactor = 0,8 im Deload (Kraft-Volumen + Cardio-Dauer),
+ *     mobilityDauerMin = 10 bei Deload + Kater-Ø > 2 (sonst null = Mobility konstant),
+ *     dauerProgressionMin = +5 min alle 2 Wochen bei ACWR < 1,0 (nur Aufbau).
  */
 export function updateWeek(input) {
   const p = input.params;
@@ -671,10 +675,28 @@ export function updateWeek(input) {
     progressionsrate = clampNum(progressionsrate * A.progressionsrate.deloadFactor, A.progressionsrate.min, A.progressionsrate.max); // §5.3: sinkt bei Deload
   }
 
+  // V2: typ-getrennte Deload-Faktoren (Spec V2 §3): Kraft × 0,8 UND Cardio-Dauer × 0,8,
+  // Mobility bleibt konstant (außer Kater-Ø > 2 -> mobilityDeloadMin 10 min)
+  const kraftFactor = deload ? A.deloadVolumeFactor : 1;
+  const cardioDauerFactor = deload ? A.deloadVolumeFactor : 1;
+  const mobilityDauerMin = deload && input.katerAvg != null && input.katerAvg > A.katerMaxAvg ? A.mobilityDeloadMin : null;
+  // V2: Progression von Cardio/Mobility nur über Dauer: +5 min alle 2 Wochen bei ACWR < 1,0 (nur Aufbau)
+  const dauerProgressionMin =
+    !deload && input.woche % A.dauerProgressionEveryNWeeks === 0 && acwrVal != null && acwrVal < A.dauerProgressionAcwrBelow
+      ? A.dauerProgressionMin
+      : 0;
+  if (dauerProgressionMin > 0) {
+    reasons.push(`Dauer-Progression: Cardio/Mobility +${dauerProgressionMin} min (ACWR ${acwrVal.toFixed(2)} < ${A.dauerProgressionAcwrBelow}, alle ${A.dauerProgressionEveryNWeeks} Wochen)`);
+  }
+
   return {
     woche: input.woche,
     phase: deload ? 'deload' : 'aufbau',
     volumeFactor: deload ? A.deloadVolumeFactor : 1,
+    kraftFactor,
+    cardioDauerFactor,
+    mobilityDauerMin,
+    dauerProgressionMin,
     acwr: acwrVal,
     acute,
     chronic,
@@ -719,8 +741,9 @@ export function learnUserParams(weekHistory, params) {
 
 /**
  * Tages-Belastungen für die letzten `days` Kalendertage bis `todayISO`, chronologisch
- * (älteste zuerst, Resttage = 0): Kraft-Satzloads (workout_logs) + Cardio-TRIMP
- * (cardio_logs, V2). hf = { rest, max } — Default aus CFG.ADAPTATION.
+ * (älteste zuerst, Resttage = 0) — gemeinsamer Tages-Load aller Typen (Spec V2 §2):
+ * Kraft-Satzloads (workout_logs) + Cardio-TRIMP (cardio_logs, V2) + Mobility
+ * (mobility_logs, dauer_min × 2, V2a). hf = { rest, max } — Default aus CFG.ADAPTATION.
  */
 export function dailyLoads(db, userId, days, todayISO, hf) {
   const start = shiftDateISO(todayISO, -(days - 1));
@@ -739,6 +762,13 @@ export function dailyLoads(db, userId, days, todayISO, hf) {
     .all(userId, start, todayISO);
   for (const c of cardio) {
     add(c.date, trimpLoad(Number(c.dauer_min), c.hf_avg != null ? Number(c.hf_avg) : null, h.rest, h.max));
+  }
+  // V2a: Mobility-Sessions als dauer_min × 2 dazu (eigener Topf, niedrige Intensität)
+  const mobility = db
+    .prepare('SELECT date, dauer_min FROM mobility_logs WHERE user_id = ? AND date >= ? AND date <= ?')
+    .all(userId, start, todayISO);
+  for (const m of mobility) {
+    add(m.date, mobilityLoad(Number(m.dauer_min)));
   }
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
@@ -828,33 +858,95 @@ export function goalAttainment(db, userId, fromISO, toISO) {
 }
 
 // ============================================================================
-// 10. V3 — Cardio-/Mobility-Pläne + Gamification
+// 10. V2/V3 — Cardio-/Mobility-Pläne + Gamification
 // ============================================================================
 
-const CARDIO_DAUER_MIN = [20, 25, 30]; // Rotation der geplanten Cardio-Dauer
+// Rotation der geplanten Dauer innerhalb der CFG-Bereiche (V2: Cardio 20–45 min, Mobility 10–15 min)
+const CARDIO_DAUER_ROT = [20, 30, 45, 25, 35, 40];
+const MOBILITY_DAUER_ROT = [10, 15, 12];
 
 /**
- * V3: Wählt die Cardio-/Mobility-Einheiten für einen Trainingstag (Spec §6 V3).
- * - jede Trainingseinheit bekommt 1 Mobility-Übung (rotiert über den Pool)
- * - jeder 2. Trainingstag (dayIndex ungerade) bekommt zusätzlich 1 Cardio-Einheit
- *   mit dauer_min (Rotation 20/25/30) und hf_ziel (65 % der hf_max)
- * exercises: verfügbare Übungen (bereits Equipment-gefiltert) mit kategorie-Spalte.
- * Rückgabe: { mobility, cardio: { exercise, dauerMin, hfZiel } | null }
+ * Verteilt `count` Einheiten gleichmäßig auf `total` Tage (0-basierte Indizes).
+ * count wird auf total gedeckelt; total <= 0 -> [].
+ * Beispiele: (4, 2) -> [0, 2]; (5, 3) -> [0, 1, 3]; (3, 2) -> [0, 1].
  */
-export function pickCardioMobility(exercises, dayIndex, hfMax) {
-  const mobilityPool = exercises.filter((e) => e.kategorie === 'mobility');
+export function spreadIndices(total, count) {
+  const t = Math.max(0, Math.floor(total));
+  const c = Math.max(0, Math.min(Math.floor(count), t));
+  if (t === 0 || c === 0) return [];
+  const out = new Set();
+  for (let k = 0; k < c; k++) out.add(Math.floor((k * t) / c));
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * V2: Wählt die Cardio-/Mobility-Einheiten für einen Trainingstag (Spec §6 V2a).
+ * - Cardio 2x/Woche (3x bei Ausdauerziel, opts.cardioSessions), gleichmäßig auf die
+ *   Trainingstage verteilt (spreadIndices); Dauer rotiert innerhalb 20–45 min,
+ *   hf_ziel = Mitte der HF-Zone 2 (60–70 % HFmax -> CFG.ADAPTATION.hfZielPct)
+ * - Mobility 3x/Woche (min(3, totalDays)), Dauer rotiert innerhalb 10–15 min
+ * - Mobility-Vorschlag (V2a): opts.preferredMuscles (Muskelgruppen des heutigen Splits)
+ *   werden im Pool vorne einsortiert — nach einem Beintag z. B. Hüft-/Beinbeuger-Dehnung
+ * - plan_items: Cardio/Mobility mit dauer_min + hf_ziel (satz = 0 -> eigene Session-Logik)
+ * exercises: Cardio-/Mobility-Pool (kategorie-Spalte, NICHT equipment-gefiltert).
+ * Rückgabe: { mobility: { exercise, dauerMin } | null, cardio: { exercise, dauerMin, hfZiel } | null }
+ */
+export function pickCardioMobility(exercises, dayIndex, totalDays, hfMax, opts = {}) {
+  const A = CFG.ADAPTATION;
   const cardioPool = exercises.filter((e) => e.kategorie === 'cardio');
-  const mobility = mobilityPool.length > 0 ? mobilityPool[dayIndex % mobilityPool.length] : null;
+  // V2a: Mobility-Pool split-gesteuert sortieren — Übungen der heute trainierten
+  // Muskelgruppen zuerst (stabile Reihenfolge), dann der Rest; Rotation per dayIndex
+  const preferred = new Set(opts.preferredMuscles ?? []);
+  const mobilityPool = exercises
+    .filter((e) => e.kategorie === 'mobility')
+    .sort((a, b) => (preferred.has(b.muscle_group) ? 1 : 0) - (preferred.has(a.muscle_group) ? 1 : 0));
+  const cardioSessions = Math.max(1, Math.floor(opts.cardioSessions ?? A.cardioSessionsPerWeek));
+  const mobilitySessions = Math.max(1, Math.floor(opts.mobilitySessions ?? A.mobilitySessionsPerWeek));
+  const cardioDays = new Set(spreadIndices(totalDays, cardioSessions));
+  const mobilityDays = new Set(spreadIndices(totalDays, mobilitySessions));
+
+  let mobility = null;
+  if (mobilityPool.length > 0 && mobilityDays.has(dayIndex)) {
+    const ex = mobilityPool[dayIndex % mobilityPool.length];
+    const [lo, hi] = A.mobilityDauerRange;
+    const dauer = Math.min(hi, Math.max(lo, MOBILITY_DAUER_ROT[dayIndex % MOBILITY_DAUER_ROT.length] ?? lo));
+    mobility = { exercise: ex, dauerMin: dauer };
+  }
   let cardio = null;
-  if (dayIndex % 2 === 1 && cardioPool.length > 0) {
+  if (cardioPool.length > 0 && cardioDays.has(dayIndex)) {
     const ex = cardioPool[dayIndex % cardioPool.length];
+    const [lo, hi] = A.cardioDauerRange;
+    const dauer = Math.min(hi, Math.max(lo, CARDIO_DAUER_ROT[dayIndex % CARDIO_DAUER_ROT.length] ?? lo));
     cardio = {
       exercise: ex,
-      dauerMin: CARDIO_DAUER_MIN[dayIndex % CARDIO_DAUER_MIN.length] ?? 20,
-      hfZiel: Math.round((hfMax ?? 190) * 0.65),
+      dauerMin: dauer,
+      hfZiel: Math.round((hfMax ?? 190) * A.hfZielPct), // Mitte Zone 2 (60–70 % HFmax)
     };
   }
   return { mobility, cardio };
+}
+
+/**
+ * V2: Effektive geplante Dauer eines plan_items aus der Wochen-Entscheidung (plan_weeks).
+ * - Cardio: basis × cardioDauerFactor (Deload × 0,8) + akkumulierter dauerBonusMin, gedeckelt
+ * - Mobility: Deload + Kater-Ø > 2 -> mobilityDauerMin (konstant 10 min), sonst basis + dauerBonusMin
+ *   (Deload skaliert Mobility NICHT — Spec V2 §3); dauerBonusMin = +5 min alle 2 Wochen bei ACWR < 1,0
+ * decision: geparste plan_weeks.decision-Zeile (oder updateWeek-Ergebnis + dauerBonusMin).
+ */
+export function effectiveDauerMin(baseMin, kategorie, decision) {
+  const A = CFG.ADAPTATION;
+  const base = Number(baseMin ?? 0);
+  if (base <= 0) return base;
+  const bonus = Math.min(Math.max(0, Number(decision?.dauerBonusMin ?? 0)), A.dauerBonusMax);
+  if (kategorie === 'cardio') {
+    const factor = Number(decision?.cardioDauerFactor ?? 1);
+    return clampNum(Math.round(base * factor) + bonus, 5, A.cardioDauerMax);
+  }
+  if (kategorie === 'mobility') {
+    if (decision?.mobilityDauerMin != null) return Number(decision.mobilityDauerMin);
+    return clampNum(base + bonus, 5, A.mobilityDauerMax);
+  }
+  return base;
 }
 
 /**

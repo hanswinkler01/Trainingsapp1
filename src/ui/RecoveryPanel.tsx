@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, todayISO, type AdaptationStatus, type LearningResponse, type MuscleLearningResponse } from '../api';
 import { isNativeApp, readWatchLastDays } from '../healthConnect';
 import { CFG } from '../../shared/config';
+import { Card, Btn3d, Chip3d, Input3d } from './components';
 
 const MUSCLE_LABELS: Record<string, string> = {
   chest: 'Brust',
@@ -28,7 +29,7 @@ const KATER_LABELS = ['keiner', 'leicht', 'mittel', 'stark'];
 
 function acwrBadge(acwr: number | null, acwrHoch: number): { text: string; cls: string } {
   if (acwr == null) return { text: '—', cls: 'badge badge-soft' };
-  if (acwr > acwrHoch) return { text: `ACWR ${acwr.toFixed(2)} — Überlastung`, cls: 'badge badge-soft badge-error' };
+  if (acwr > acwrHoch) return { text: `ACWR ${acwr.toFixed(2)} — Überlastung`, cls: 'badge badge-soft badge-warning' };
   if (acwr < CFG.ADAPTATION.sweetSpot[0]) return { text: `ACWR ${acwr.toFixed(2)} — zu niedrig`, cls: 'badge badge-soft badge-info' };
   return { text: `ACWR ${acwr.toFixed(2)} — Sweet Spot`, cls: 'badge badge-soft badge-success' };
 }
@@ -131,20 +132,20 @@ export function RecoveryPanel() {
   return (
     <>
       {/* Check-in: body_metrics heute */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+      <Card compact className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Täglicher Check-in</h2>
-          <span className="text-[10px] uppercase tracking-wider text-base-content/50">Regeneration</span>
+          <span className="text-xs uppercase tracking-[0.14em] text-base-content/50">Regeneration</span>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="text-xs text-base-content/60">Schlaf (h)</span>
-            <input
+            <Input3d
               type="number"
               step="0.5"
               min="0"
               max="24"
-              className="input field-3d mt-1 w-full no-spinner"
+              className="mt-1 w-full no-spinner"
               placeholder="z. B. 7,5"
               value={schlaf}
               onChange={(e) => setSchlaf(e.target.value)}
@@ -154,15 +155,15 @@ export function RecoveryPanel() {
             <span className="text-xs text-base-content/60">Muskelkater</span>
             <div className="mt-1 flex gap-1">
               {[0, 1, 2, 3].map((k) => (
-                <button
+                <Chip3d
                   key={k}
-                  type="button"
-                  className={`chip-3d flex-1 px-1 py-1.5 text-xs ${kater === k ? 'active' : ''}`}
+                  pressed={kater === k}
+                  className="flex-1 px-1 py-1.5 text-xs"
                   onClick={() => setKater(k)}
                   title={KATER_LABELS[k]}
                 >
                   {k}
-                </button>
+                </Chip3d>
               ))}
             </div>
           </div>
@@ -172,10 +173,10 @@ export function RecoveryPanel() {
           <div className="mt-2 grid grid-cols-2 gap-3">
             <label className="block">
               <span className="text-xs text-base-content/60">HRV (ms)</span>
-              <input
+              <Input3d
                 type="number"
                 min="0"
-                className="input field-3d mt-1 w-full no-spinner"
+                className="mt-1 w-full no-spinner"
                 placeholder="z. B. 45"
                 value={hrv}
                 onChange={(e) => setHrv(e.target.value)}
@@ -183,10 +184,10 @@ export function RecoveryPanel() {
             </label>
             <label className="block">
               <span className="text-xs text-base-content/60">Schritte</span>
-              <input
+              <Input3d
                 type="number"
                 min="0"
-                className="input field-3d mt-1 w-full no-spinner"
+                className="mt-1 w-full no-spinner"
                 placeholder="z. B. 8000"
                 value={schritte}
                 onChange={(e) => setSchritte(e.target.value)}
@@ -194,40 +195,40 @@ export function RecoveryPanel() {
             </label>
           </div>
         </details>
-        <button className="btn btn-3d btn-primary w-full" onClick={() => void save()} disabled={saving}>
+        <Btn3d className="w-full" onClick={() => void save()} disabled={saving}>
           {saving ? 'Speichern…' : 'Check-in speichern'}
-        </button>
-      </section>
+        </Btn3d>
+      </Card>
 
       {/* Adaptations-Status: ACWR + Wochen-Update */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+      <Card compact className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Belastungssteuerung</h2>
           <span className={badge.cls}>{badge.text}</span>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-lg bg-base-200/60 p-2">
-            <p className="text-[10px] uppercase tracking-wider text-base-content/50">Akut (7 Tage)</p>
+          <div className="rounded-btn bg-base-200/60 p-2">
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Akut (7 Tage)</p>
             <p className="font-mono text-sm font-bold">{Math.round(status.acute)}</p>
           </div>
-          <div className="rounded-lg bg-base-200/60 p-2">
-            <p className="text-[10px] uppercase tracking-wider text-base-content/50">Chronisch (28d-Ø×7)</p>
+          <div className="rounded-btn bg-base-200/60 p-2">
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Chronisch (28d-Ø×7)</p>
             <p className="font-mono text-sm font-bold">{Math.round(status.chronic)}</p>
           </div>
-          <div className="rounded-lg bg-base-200/60 p-2">
-            <p className="text-[10px] uppercase tracking-wider text-base-content/50">RPE-Ø 7d</p>
+          <div className="rounded-btn bg-base-200/60 p-2">
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">RPE-Ø 7d</p>
             <p className="font-mono text-sm font-bold">{fmt(status.rpeAvg)}</p>
           </div>
-          <div className="rounded-lg bg-base-200/60 p-2">
-            <p className="text-[10px] uppercase tracking-wider text-base-content/50">Schlaf-Ø</p>
+          <div className="rounded-btn bg-base-200/60 p-2">
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Schlaf-Ø</p>
             <p className="font-mono text-sm font-bold">{status.schlafAvg == null ? '—' : `${fmt(status.schlafAvg)} h`}</p>
           </div>
-          <div className="rounded-lg bg-base-200/60 p-2">
-            <p className="text-[10px] uppercase tracking-wider text-base-content/50">Kater-Ø</p>
+          <div className="rounded-btn bg-base-200/60 p-2">
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Kater-Ø</p>
             <p className="font-mono text-sm font-bold">{fmt(status.katerAvg)}</p>
           </div>
-          <div className="rounded-lg bg-base-200/60 p-2">
-            <p className="text-[10px] uppercase tracking-wider text-base-content/50">Progression</p>
+          <div className="rounded-btn bg-base-200/60 p-2">
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Progression</p>
             <p className="font-mono text-sm font-bold">{(status.params.progressionsrate * 100).toFixed(1)} %</p>
           </div>
         </div>
@@ -245,11 +246,11 @@ export function RecoveryPanel() {
           </p>
         )}
         {native ? (
-          <button className="btn btn-3d btn-secondary w-full" onClick={() => void doWatchSync()} disabled={syncing}>
+          <Btn3d variant="accent" className="w-full" onClick={() => void doWatchSync()} disabled={syncing}>
             {syncing ? 'Watch wird synchronisiert…' : 'Watch synchronisieren (7 Tage)'}
-          </button>
+          </Btn3d>
         ) : (
-          <p className="text-[11px] text-base-content/50">
+          <p className="text-xs text-base-content/50">
             Watch-Sync (Health Connect) nur in der installierten App — im Browser oben manuell eintragen.
           </p>
         )}
@@ -272,17 +273,17 @@ export function RecoveryPanel() {
           </ul>
         )}
         {error && <p className="text-xs text-error">{error}</p>}
-        <button className="btn btn-3d w-full" onClick={() => void runWeekUpdate()} disabled={running}>
+        <Btn3d className="w-full" onClick={() => void runWeekUpdate()} disabled={running}>
           {running ? 'Woche wird aktualisiert…' : 'Wochen-Update ausführen'}
-        </button>
-      </section>
+        </Btn3d>
+      </Card>
 
       {/* V3: Lernkurve — user_params aus den letzten 4–8 Wochen (Spec §5.3) */}
       {learning && (
-        <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+        <Card compact className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Lernkurve</h2>
-            <span className="text-[10px] uppercase tracking-wider text-base-content/50">user_params</span>
+            <span className="text-xs uppercase tracking-[0.14em] text-base-content/50">user_params</span>
           </div>
           <p className="text-xs text-base-content/60">
             Progression {(learning.params.progressionsrate * 100).toFixed(1)} % · ACWR-Schwelle {learning.params.acwr_hoch} · RPE-Limit{' '}
@@ -312,12 +313,12 @@ export function RecoveryPanel() {
           )}
           {muscleLearning && muscleLearning.groups.length > 0 && (
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Pro Muskelgruppe (28 Tage)</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Pro Muskelgruppe (28 Tage)</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {muscleLearning.groups.map((g) => (
                   <span
                     key={g.muscle_group}
-                    className={`chip-3d px-2 py-1 text-[11px] ${g.changed ? 'active' : ''}`}
+                    className={`badge badge-soft badge-xs font-mono ${g.changed ? 'badge-primary' : ''}`}
                     title={`${g.sets} Sätze · Ziel erreicht ${(g.successRatio == null ? 0 : g.successRatio * 100).toFixed(0)} %`}
                   >
                     {MUSCLE_LABELS[g.muscle_group] ?? g.muscle_group} {(g.learnedRate * 100).toFixed(1)} %
@@ -326,7 +327,7 @@ export function RecoveryPanel() {
               </div>
             </div>
           )}
-        </section>
+        </Card>
       )}
     </>
   );

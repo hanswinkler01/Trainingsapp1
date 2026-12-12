@@ -7,6 +7,7 @@ import {
   type ApkDownloadProgress,
   type ApkUpdateInfo,
 } from '../appUpdate';
+import { Card, Btn } from './components';
 
 /**
  * AppUpdateCard — Self-Update der APK (nur im Capacitor-Wrapper sichtbar).
@@ -28,7 +29,12 @@ export function AppUpdateCard() {
     setChecking(true);
     setMsg('');
     try {
-      setInfo(await checkApkUpdate());
+      const r = await checkApkUpdate();
+      setInfo(r);
+      // Feedback auch ohne Update — sonst wirkt der Tap wie "passiert nichts"
+      if (r && !r.updateAvailable) {
+        setMsg(`Du hast die aktuelle Version v${r.currentVersionName} (Code ${r.currentVersionCode}) — kein Update verfügbar.`);
+      }
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Update-Check fehlgeschlagen');
     } finally {
@@ -65,7 +71,7 @@ export function AppUpdateCard() {
   if (!native) return null;
 
   return (
-    <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+    <Card compact>
       <h2 className="font-semibold">App-Update</h2>
       <p className="mt-1 text-xs text-base-content/60">
         Installierte Version: {info ? `v${info.currentVersionName} (Code ${info.currentVersionCode})` : '…'}
@@ -81,20 +87,20 @@ export function AppUpdateCard() {
       {msg && <p className="mt-2 text-xs text-base-content/70">{msg}</p>}
       <div className="mt-3 flex gap-2">
         {info?.updateAvailable ? (
-          <button className="btn btn-primary flex-1" onClick={() => void install()} disabled={installing}>
+          <Btn variant="primary" className="flex-1" onClick={() => void install()} disabled={installing}>
             {installing ? `Lädt… ${progress ?? 0} %` : `Update installieren (v${info.latestVersionName})`}
-          </button>
+          </Btn>
         ) : (
-          <button className="btn btn-outline flex-1" onClick={() => void check()} disabled={checking}>
+          <Btn variant="outline" className="flex-1" onClick={() => void check()} disabled={checking}>
             {checking ? 'Prüfe…' : 'Auf Update prüfen'}
-          </button>
+          </Btn>
         )}
         {needsPerm && (
-          <button className="btn btn-outline" onClick={() => void openInstallPermissionSettings()}>
+          <Btn variant="outline" onClick={() => void openInstallPermissionSettings()}>
             Zu den Einstellungen
-          </button>
+          </Btn>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

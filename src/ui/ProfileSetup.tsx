@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type ProfileRow } from '../api';
 import { CFG } from '../../shared/config';
+import { Card, Btn3d, Input3d, Select3d } from './components';
 
 /**
  * Profil-Setup — wird angezeigt, solange noch kein user_profile in der DB existiert.
@@ -12,6 +13,7 @@ const GOALS = [
   ['maintenance', 'Halten'],
   ['recomp', 'Recomposition'],
   ['general', 'Allgemein fit'],
+  ['ausdauer', 'Ausdauer (3× Cardio/Woche)'], // V2: Ausdauerziel
 ] as const;
 
 const PAL_LABELS: Record<string, string> = {
@@ -66,16 +68,16 @@ export function ProfileSetup({ onSaved }: { onSaved: (p: ProfileRow) => void }) 
         <h1 className="text-2xl font-bold">Willkommen</h1>
         <p className="text-sm text-base-content/60">Ziele und Kalorien werden automatisch berechnet.</p>
       </header>
-      <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+      <Card compact className="space-y-3">
         <label className="block text-sm">
           Ziel im kommenden Zyklus
-          <select className="select field-3d mt-1 w-full" value={form.goal} onChange={(e) => set('goal', e.target.value)}>
+          <Select3d className="mt-1 w-full" value={form.goal} onChange={(e) => set('goal', e.target.value)}>
             {GOALS.map(([v, label]) => (
               <option key={v} value={v}>
                 {label}
               </option>
             ))}
-          </select>
+          </Select3d>
           <span className="mt-1 block text-xs text-base-content/50">
             Wird automatisch auf Kalorienziel &amp; Makros übertragen (Überschuss/Defizit je Ziel, N2).
           </span>
@@ -83,43 +85,43 @@ export function ProfileSetup({ onSaved }: { onSaved: (p: ProfileRow) => void }) 
         <div className="grid grid-cols-2 gap-2 text-sm">
           <label className="block">
             Geschlecht
-            <select className="select field-3d mt-1 w-full" value={form.sex} onChange={(e) => set('sex', e.target.value)}>
+            <Select3d className="mt-1 w-full" value={form.sex} onChange={(e) => set('sex', e.target.value)}>
               <option value="m">männlich</option>
               <option value="w">weiblich</option>
-            </select>
+            </Select3d>
           </label>
           <label className="block">
             Alter
-            <input type="number" className="input field-3d mt-1 w-full" value={form.age} onChange={(e) => set('age', Number(e.target.value))} />
+            <Input3d type="number" className="mt-1 w-full" value={form.age} onChange={(e) => set('age', Number(e.target.value))} />
           </label>
           <label className="block">
             Größe (cm)
-            <input type="number" className="input field-3d mt-1 w-full" value={form.height_cm} onChange={(e) => set('height_cm', Number(e.target.value))} />
+            <Input3d type="number" className="mt-1 w-full" value={form.height_cm} onChange={(e) => set('height_cm', Number(e.target.value))} />
           </label>
           <label className="block">
             Gewicht (kg)
-            <input type="number" step="0.1" className="input field-3d mt-1 w-full" value={form.weight_kg} onChange={(e) => set('weight_kg', Number(e.target.value))} />
+            <Input3d type="number" step="0.1" className="mt-1 w-full" value={form.weight_kg} onChange={(e) => set('weight_kg', Number(e.target.value))} />
           </label>
           <label className="block">
             Körperfett (%) — optional
-            <input type="number" step="0.5" className="input field-3d mt-1 w-full" value={form.body_fat_pct} onChange={(e) => set('body_fat_pct', e.target.value)} />
+            <Input3d type="number" step="0.5" className="mt-1 w-full" value={form.body_fat_pct} onChange={(e) => set('body_fat_pct', e.target.value)} />
           </label>
           <label className="block">
             Aktivität (PAL)
-            <select className="select field-3d mt-1 w-full" value={form.pal} onChange={(e) => set('pal', e.target.value)}>
+            <Select3d className="mt-1 w-full" value={form.pal} onChange={(e) => set('pal', e.target.value)}>
               {CFG.NUTRITION.PAL_LEVELS.map((p) => (
                 <option key={p} value={p}>
                   {PAL_LABELS[String(p)] ?? String(p)}
                 </option>
               ))}
-            </select>
+            </Select3d>
           </label>
         </div>
         {error && <p className="text-sm text-error">{error}</p>}
-        <button className="btn btn-3d btn-primary w-full" onClick={() => void save()} disabled={saving}>
+        <Btn3d className="w-full" onClick={() => void save()} disabled={saving}>
           {saving ? 'Berechne Ziele…' : 'Profil speichern'}
-        </button>
-      </section>
+        </Btn3d>
+      </Card>
     </div>
   );
 }

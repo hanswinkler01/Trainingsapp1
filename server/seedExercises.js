@@ -76,7 +76,49 @@ export const EXERCISES_SEED = [
   { id: 'russian_twist', name: 'Russische Drehung', muscle_group: 'core', category: 'isolation', equipment: 'bodyweight', default_sets: 3, target_reps: '20', target_rir: 2, cue: 'Oberkörper drehen, Blick folgt den Händen, Fersen am Boden.' },
   { id: 'ab_wheel_rollout', name: 'Ab-Rollout mit dem Rad', muscle_group: 'core', category: 'compound', equipment: 'bodyweight', default_sets: 3, target_reps: '8-12', target_rir: 2, cue: 'Rücken neutral halten, nur so weit rollen wie kontrollierbar.' },
   { id: 'cable_crunch', name: 'Crunches am Kabelzug', muscle_group: 'core', category: 'isolation', equipment: 'cable', default_sets: 3, target_reps: '12-15', target_rir: 2, cue: 'Hüfte fixiert, mit den Bauchmuskeln nach unten ziehen.' },
+
+  // --- V2a Erweiterung: weitere Übungen (inkl. Schrägbank-Rear-Delt) mit muscle_secondary ---
+  { id: 'incline_dumbbell_rear_delt_row', name: 'Rudern Kurzhantel an der Schrägbank (hintere Schulter)', muscle_group: 'shoulders', muscle_secondary: 'back', category: 'isolation', equipment: 'dumbbell', default_sets: 3, target_reps: '12-15', target_rir: 2, cue: 'Brust auf die Schrägbank (30–45°), Arme hängen nicht ganz gestreckt — Ellbogen im Bogen nach hinten oben ziehen.' },
+  { id: 'dumbbell_rear_delt_fly', name: 'Reverse Flys Kurzhantel (vorgebeugt)', muscle_group: 'shoulders', muscle_secondary: 'back', category: 'isolation', equipment: 'dumbbell', default_sets: 3, target_reps: '12-15', target_rir: 2, cue: 'Oberkörper nach vorne auf die Oberschenkel, Arme leicht gebeugt nach hinten oben führen.' },
+  { id: 'cable_lateral_raise', name: 'Seitheben am Kabel (einarmig)', muscle_group: 'shoulders', category: 'isolation', equipment: 'cable', default_sets: 3, target_reps: '12-15', target_rir: 2, cue: 'Kabel seitlich unten, Arm bis Schulterhöhe heben, Ellbogenwinkel halten.' },
+  { id: 'landmine_press', name: 'Landmine-Press', muscle_group: 'shoulders', muscle_secondary: 'chest', category: 'compound', equipment: 'barbell', default_sets: 3, target_reps: '8-10', target_rir: 2, cue: 'Stange in der Landmine, schräg nach oben drücken, Core anspannen.' },
+  { id: 'upright_row', name: 'Aufrechtes Rudern (Langhantel)', muscle_group: 'shoulders', muscle_secondary: 'back', category: 'compound', equipment: 'barbell', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Stange eng am Körper bis Brusthöhe ziehen, Ellbogen führen.' },
+  { id: 'dumbbell_fly', name: 'Fliegende Bewegung Kurzhantel (flach)', muscle_group: 'chest', muscle_secondary: 'shoulders', category: 'isolation', equipment: 'dumbbell', default_sets: 3, target_reps: '12-15', target_rir: 2, cue: 'Leichter Ellbogenwinkel, bis zur Dehnung öffnen, oben kurz zusammenführen.' },
+  { id: 'machine_fly', name: 'Butterfly (Maschine)', muscle_group: 'chest', muscle_secondary: 'shoulders', category: 'isolation', equipment: 'machine', default_sets: 3, target_reps: '12-15', target_rir: 2, cue: 'Polster auf Brusthöhe, Arme gestreckt zur Mitte führen.' },
+  { id: 'chest_supported_row', name: 'Rudern brustgestützt (Maschine)', muscle_group: 'back', muscle_secondary: 'arms', category: 'compound', equipment: 'machine', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Brust auf dem Polster, Ellbogen eng am Körper nach hinten ziehen.' },
+  { id: 'straight_arm_pulldown', name: 'Gerade-Arm-Latzug (Kabel)', muscle_group: 'back', muscle_secondary: 'core', category: 'isolation', equipment: 'cable', default_sets: 3, target_reps: '12-15', target_rir: 2, cue: 'Arme gestreckt vor dem Körper bis zu den Oberschenkeln ziehen, Rücken gerade.' },
+  { id: 'seal_row', name: 'Seal Row (Bank + Kurzhantel)', muscle_group: 'back', muscle_secondary: 'arms', category: 'compound', equipment: 'dumbbell', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Brust auf der Bank, Kurzhanteln senkrecht zur Hüfte ziehen.' },
+  { id: 'hip_thrust', name: 'Hip Thrust (Langhantel)', muscle_group: 'legs', muscle_secondary: 'core', category: 'compound', equipment: 'barbell', default_sets: 4, target_reps: '8-12', target_rir: 2, cue: 'Schultern auf der Bank, Stange auf der Hüfte, Hüfte oben durchstrecken.' },
+  { id: 'bulgarian_split_squat', name: 'Bulgarian Split Squat (Kurzhantel)', muscle_group: 'legs', muscle_secondary: 'core', category: 'compound', equipment: 'dumbbell', default_sets: 3, target_reps: '8-10', target_rir: 2, cue: 'Hinterer Fuß erhöht, vorderes Knie kontrolliert in Richtung Fußspitze.' },
+  { id: 'good_morning', name: 'Good Morning (Langhantel)', muscle_group: 'legs', muscle_secondary: 'back', category: 'compound', equipment: 'barbell', default_sets: 3, target_reps: '8-10', target_rir: 2, cue: 'Stange auf dem Rücken, Hüfte nach hinten schieben, Oberkörper kontrolliert kippen.' },
+  { id: 'hack_squat', name: 'Hackenschmidt-Kniebeuge (Maschine)', muscle_group: 'legs', category: 'compound', equipment: 'machine', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Schultern an die Polster, Knie kontrolliert in Fußrichtung führen.' },
+  { id: 'step_up', name: 'Step-Up (Kurzhantel)', muscle_group: 'legs', muscle_secondary: 'core', category: 'compound', equipment: 'dumbbell', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Ganze Fußfläche auf die Bank, kontrolliert hochdrücken ohne Schwung.' },
+  { id: 'preacher_curl', name: 'Preacher-Curls (Maschine)', muscle_group: 'arms', muscle_secondary: 'chest', category: 'isolation', equipment: 'machine', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Oberarme auf dem Polster, nur der Unterarm bewegt sich.' },
+  { id: 'concentration_curl', name: 'Konzentrations-Curl (Kurzhantel)', muscle_group: 'arms', category: 'isolation', equipment: 'dumbbell', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Sitzend, Ellbogen innen am Oberschenkel, ohne Schwung curlen.' },
+  { id: 'close_grip_bench', name: 'Enges Bankdrücken (Langhantel)', muscle_group: 'arms', muscle_secondary: 'chest', category: 'compound', equipment: 'barbell', default_sets: 3, target_reps: '8-10', target_rir: 2, cue: 'Hände schulterbreit, Ellbogen eng am Körper zur Brust führen.' },
+  { id: 'diamond_pushup', name: 'Diamant-Liegestütz', muscle_group: 'arms', muscle_secondary: 'chest', category: 'compound', equipment: 'bodyweight', default_sets: 3, target_reps: '8-15', target_rir: 2, cue: 'Hände bilden eine Raute unter der Brust, Ellbogen eng am Körper.' },
+  { id: 'dead_bug', name: 'Dead Bug', muscle_group: 'core', category: 'isolation', equipment: 'bodyweight', default_sets: 3, target_reps: '8-12', target_rir: 2, cue: 'Rücken flach am Boden, gegengleich Arm und Bein strecken, Bauch anspannen.' },
+  { id: 'pallof_press', name: 'Pallof-Press (Kabel)', muscle_group: 'core', muscle_secondary: 'shoulders', category: 'isolation', equipment: 'cable', default_sets: 3, target_reps: '10-12', target_rir: 2, cue: 'Seitlich zum Kabel stehen, Arme gestreckt nach vorne drücken, Drehung widerstehen.' },
 ];
+
+/**
+ * V2a: Sekundär-Muskelgruppe für bestehende Seed-Übungen (Austauschübungen sollen auch
+ * Übungen mit sekundärer Muskelgruppe anbieten). Wird per UPDATE nachgezogen, wenn null.
+ */
+export const SECONDARY_OVERRIDES = {
+  barbell_bench: 'shoulders',
+  dumbbell_bench: 'shoulders',
+  incline_dumbbell_press: 'shoulders',
+  pushup: 'shoulders',
+  barbell_row: 'arms',
+  dumbbell_row: 'arms',
+  pullup: 'arms',
+  lat_pulldown: 'arms',
+  barbell_squat: 'core',
+  deadlift: 'core',
+  romanian_deadlift: 'core',
+  barbell_overhead_press: 'arms',
+};
 
 /**
  * V3: Cardio- & Mobility-Übungen (Spec §3 kategorie kraft|cardio|mobility).
@@ -99,6 +141,22 @@ export const CARDIO_MOBILITY_SEED = [
   { id: 'cat_cow', name: 'Katze-Kuh (Rückenmobilität)', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-45s', target_rir: 0, cue: 'Im Vierfüßlerstand abwechselnd Rücken rund (Katze) und durchhängen (Kuh).' },
   { id: 'worlds_greatest_stretch', name: "World's Greatest Stretch", muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-45s', target_rir: 0, cue: 'Ausfallschritt, hinteres Knie absetzen, Ellbogen zum vorderen Fuß, Drehung öffnen.' },
   { id: 'child_pose', name: 'Kindhaltung (Dehnung unterer Rücken)', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 2, target_reps: '30-60s', target_rir: 0, cue: 'Fersen ans Gesäß, Arme nach vorne ausgestreckt, ruhig atmen.' },
+  // --- Mobility-Ausbau (V2a): weitere Dehn-/Mobilitätsübungen, alle Zeit-basiert ---
+  { id: 'doorway_pec_stretch', name: 'Türrahmen-Dehnung (Brust)', muscle_group: 'chest', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '45-60s', target_rir: 0, cue: 'Unterarm am Türrahmen abstützen, Oberkörper nach vorne drehen, Brust dehnen.' },
+  { id: 'lat_stretch', name: 'Lat-Dehnung (kniend)', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Kniend, ein Arm gestreckt nach vorne auf die Matte, Hüfte nach hinten — Seite dehnen.' },
+  { id: 'pigeon_pose', name: 'Pigeon Pose (Taube)', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '60-90s', target_rir: 0, cue: 'Vorderes Knie zur Seite abwinkeln, Oberkörper nach vorne über das Bein legen.' },
+  { id: 'frog_stretch', name: 'Frosch-Dehnung (Hüfte)', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '60-90s', target_rir: 0, cue: 'Bauchlage, Knie weit öffnen, Unterarme stützen, Hüfte dehnen.' },
+  { id: 'couch_stretch', name: 'Couch Stretch (Hüftbeuger)', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '45-60s', target_rir: 0, cue: 'Halbkniend vor Sofa/Bett, hinteres Knie aufgestellt, Becken nach vorne schieben.' },
+  { id: 'ninety_ninety', name: '90/90 Hüftwechsel', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '45-60s', target_rir: 0, cue: 'Sitzend beide Beine im 90°-Winkel, Oberkörper zur vorderen Seite drehen.' },
+  { id: 'butterfly_stretch', name: 'Schmetterling (Adduktoren)', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '45-60s', target_rir: 0, cue: 'Fußsohlen zusammen, Knie seitlich sinken lassen, Rücken gerade.' },
+  { id: 'calf_stretch_wall', name: 'Waden-Dehnung an der Wand', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Schrittstellung an der Wand, hintere Ferse fest am Boden, Wade dehnen.' },
+  { id: 'ankle_dorsiflexion', name: 'Sprunggelenk-Mobilität', muscle_group: 'legs', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Kniend, vorderes Knie über die Zehenspitzen hinaus, Ferse bleibt am Boden.' },
+  { id: 'thread_the_needle', name: 'Thread the Needle (BWS)', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Vierfüßlerstand, einen Arm unter dem stützenden durchziehen, Schulter zur Matte.' },
+  { id: 'seated_spinal_twist', name: 'Drehsitz (Wirbelsäule)', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Sitzend ein Bein überschlagen, Ellbogen außen am Knie, Oberkörper in die Drehung.' },
+  { id: 'thoracic_bridge', name: 'Brustwirbel-Brücke', muscle_group: 'back', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Rückenlage, Füße hüftbreit aufgestellt, Hüfte heben, Brustkorb öffnen.' },
+  { id: 'eagle_arms', name: 'Adlerarme (Schulter)', muscle_group: 'shoulders', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Arme vor der Brust verschränken, Ellbogen anheben und gegeneinander drücken.' },
+  { id: 'scapular_wall_slide', name: 'Schulterblatt-Slide an der Wand', muscle_group: 'shoulders', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Rücken und Arme an der Wand, Unterarme hoch und kontrolliert runter gleiten.' },
+  { id: 'wrist_extension', name: 'Handgelenk-Dehnung', muscle_group: 'arms', category: 'isolation', kategorie: 'mobility', equipment: 'bodyweight', default_sets: 1, target_reps: '30-45s', target_rir: 0, cue: 'Handfläche nach unten, mit der anderen Hand die Finger zurückziehen.' },
 ];
 
 /**
@@ -118,6 +176,33 @@ export function seedExercisesIfEmpty(db) {
     inserted += 1;
   }
   return { inserted, skipped: false };
+}
+
+/**
+ * V2a: Fehlende Kraftübungen nachziehen — idempotent (INSERT OR IGNORE), bestehende DBs
+ * bekommen neue Seed-Einträge dazu (z. B. Schrägbank-Rear-Delt), ohne bestehende zu ändern.
+ * muscle_secondary wird per UPDATE nachgezogen, solange noch NULL (nie überschrieben).
+ * @returns {{ inserted: number, updatedSecondary: number }}
+ */
+export function seedMissingExercises(db) {
+  const ins = db.prepare(
+    `INSERT OR IGNORE INTO exercises (id, name, muscle_group, muscle_secondary, category, kategorie, equipment, default_sets, target_reps, target_rir, cue)
+     VALUES (?, ?, ?, ?, ?, 'kraft', ?, ?, ?, ?, ?)`,
+  );
+  let inserted = 0;
+  for (const ex of EXERCISES_SEED) {
+    const info = ins.run(ex.id, ex.name, ex.muscle_group, ex.muscle_secondary ?? null, ex.category, ex.equipment, ex.default_sets, ex.target_reps, ex.target_rir, ex.cue);
+    if (Number(info.changes) > 0) inserted += 1;
+  }
+  const upd = db.prepare('UPDATE exercises SET muscle_secondary = ? WHERE id = ? AND muscle_secondary IS NULL');
+  let updatedSecondary = 0;
+  for (const [id, sec] of Object.entries(SECONDARY_OVERRIDES)) {
+    if (Number(upd.run(sec, id).changes) > 0) updatedSecondary += 1;
+  }
+  for (const ex of EXERCISES_SEED) {
+    if (ex.muscle_secondary && Number(upd.run(ex.muscle_secondary, ex.id).changes) > 0) updatedSecondary += 1;
+  }
+  return { inserted, updatedSecondary };
 }
 
 /**

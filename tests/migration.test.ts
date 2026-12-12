@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { migrate } from '../server/db.ts';
-import { seedCardioMobilityIfMissing, CARDIO_MOBILITY_SEED } from '../server/seedExercises.js';
+import { seedCardioMobilityIfMissing, seedMissingExercises, CARDIO_MOBILITY_SEED, EXERCISES_SEED } from '../server/seedExercises.js';
 
 /**
  * Migrationstest: Alte DBs (ohne UNIQUE-Regel auf workout_logs) werden von
@@ -107,6 +107,108 @@ describe('migrate(): V3 exercises kategorie + seedCardioMobilityIfMissing', () =
       const cols = (db.prepare('PRAGMA table_info(plan_exercises)').all() as { name: string }[]).map((c) => c.name);
       expect(cols).toContain('dauer_min');
       expect(cols).toContain('hf_ziel');
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// V2a: cardio_logs.gefuehl + user_profile goal 'ausdauer'
+describe('migrate(): V2a cardio_logs.gefuehl + user_profile goal ausdauer', () => {
+  it('cardio_logs bekommt gefuehl (1–5), user_profile erlaubt goal=ausdauer, Altbestand bleibt erhalten', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'fitness-v2a-test-'));
+    try {
+      const db = oldSchemaDb(path.join(dir, 'old.db'));
+      // Altstände: cardio_logs ohne gefuehl, user_profile mit alter CHECK (ohne 'ausdauer')
+      db.exec(`
+        CREATE TABLE cardio_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, dauer_min REAL NOT NULL, hf_avg REAL, quelle TEXT NOT NULL DEFAULT 'watch', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+        INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (1, '2026-12-10', 30, 140, 'watch');
+      `);
+      migrate(db);
+      // gefuehl-Spalte da, Alt-Zeile erhalten
+      const cols = (db.prepare('PRAGMA table_info(cardio_logs)').all() as { name: string }[]).map((c) => c.name);
+      expect(cols).toContain('gefuehl');
+      const row = db.prepare('SELECT dauer_min, hf_avg, gefuehl FROM cardio_logs').get() as { dauer_min: number; gefuehl: unknown };
+      expect(row.dauer_min).toBe(30);
+      expect(row.gefuehl).toBeNull();
+      // gefuehl 1–5 geht, 0/6 nicht
+      db.prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, gefuehl, quelle) VALUES (1, '2026-12-11', 25, 4, 'app')").run();
+      expect(() =>
+        db.prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, gefuehl, quelle) VALUES (1, '2026-12-12', 25, 6, 'app')").run(),
+      ).toThrow();
+      // user_profile: alter CHECK ohne 'ausdauer' -> Rebuild; danach geht goal='ausdauer'
+      const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='user_profile'").get() as { sql: string }).sql;
+      expect(sql).toContain('ausdauer');
+      db.prepare(
+        "INSERT INTO user_profile (user_id, meso_cycle_index, goal, weight_kg, calorie_target_kcal, protein_g, carbs_g, fat_g) VALUES (1, 1, 'ausdauer', 80, 2500, 130, 300, 80)",
+      ).run();
+      const prof = db.prepare("SELECT goal FROM user_profile WHERE user_id = 1").get() as { goal: string };
+      expect(prof.goal).toBe('ausdauer');
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// V2a Mobility-Ausbau: Seed-Daten der Mobility-Übungen valide
+describe('CARDIO_MOBILITY_SEED (V2a Mobility-Ausbau)', () => {
+  it('alle Einträge haben eindeutige ids, gültige kategorie/muscle_group; Mobility ist zeitbasiert', () => {
+    const ids = CARDIO_MOBILITY_SEED.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length); // keine Duplikate im Seed
+    const kraftIds = new Set(EXERCISES_SEED.map((e) => e.id));
+    const MG = ['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'cardio'];
+    for (const e of CARDIO_MOBILITY_SEED) {
+      expect(['cardio', 'mobility']).toContain(e.kategorie);
+      expect(MG).toContain(e.muscle_group);
+      expect(e.cue.length).toBeGreaterThan(10);
+      if (e.kategorie === 'mobility') {
+        expect(e.target_reps).toMatch(/s$/); // Zeit-Ziel ('30-60s')
+      }
+    }
+    // neue Mobility-Übungen kollidieren nicht mit Kraft-Ids (plank ist historisch in beiden Seeds,
+    // in frischen DBs gewinnt der Kraft-Seed — INSERT OR IGNORE)
+    const mobilityIds = CARDIO_MOBILITY_SEED.filter((e) => e.kategorie === 'mobility').map((e) => e.id);
+    const newOnes = mobilityIds.filter((id) => id !== 'plank');
+    for (const id of newOnes) expect(kraftIds.has(id)).toBe(false);
+    // Ausbau tatsächlich da: deutlich mehr Mobility-Übungen als die ursprünglichen 8
+    expect(mobilityIds.length).toBeGreaterThanOrEqual(20);
+  });
+});
+
+// V2a: muscle_secondary + seedMissingExercises (neue Übungen in bestehende DBs nachziehen)
+describe('migrate(): V2a muscle_secondary + seedMissingExercises', () => {
+  it('exercises bekommt muscle_secondary; seedMissingExercises zieht neue Kraftübungen idempotent nach und füllt sekundäre Muskelgruppen', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'fitness-v2b-test-'));
+    try {
+      const db = oldSchemaDb(path.join(dir, 'old.db'));
+      migrate(db);
+      // Spalte da
+      const cols = (db.prepare('PRAGMA table_info(exercises)').all() as { name: string }[]).map((c) => c.name);
+      expect(cols).toContain('muscle_secondary');
+      // Altbestand ex1 (chest) hat secondary NULL; SECONDARY_OVERRIDES greift nicht (id unbekannt)
+      const r1 = seedMissingExercises(db);
+      expect(r1.inserted).toBeGreaterThan(0); // alle Seed-Übungen außer ex1 neu
+      expect(db.prepare("SELECT id FROM exercises WHERE id = 'incline_dumbbell_rear_delt_row'").get()).toBeTruthy();
+      const rear = db.prepare("SELECT muscle_group, muscle_secondary, equipment FROM exercises WHERE id = 'incline_dumbbell_rear_delt_row'").get() as {
+        muscle_group: string;
+        muscle_secondary: string | null;
+        equipment: string;
+      };
+      expect(rear).toMatchObject({ muscle_group: 'shoulders', muscle_secondary: 'back', equipment: 'dumbbell' });
+      // idempotent: zweiter Lauf fügt nichts ein
+      const r2 = seedMissingExercises(db);
+      expect(r2.inserted).toBe(0);
+      // SECONDARY_OVERRIDES: sekundäre Muskelgruppe gesetzt, nie überschrieben
+      db.prepare("UPDATE exercises SET muscle_secondary = 'legs' WHERE id = 'barbell_bench'").run();
+      const r3 = seedMissingExercises(db);
+      const bench = db.prepare('SELECT muscle_secondary FROM exercises WHERE id = ?').get('barbell_bench') as { muscle_secondary: string };
+      expect(bench.muscle_secondary).toBe('legs'); // manueller Wert bleibt
+      db.prepare("UPDATE exercises SET muscle_secondary = NULL WHERE id = 'barbell_bench'").run();
+      seedMissingExercises(db);
+      const bench2 = db.prepare('SELECT muscle_secondary FROM exercises WHERE id = ?').get('barbell_bench') as { muscle_secondary: string };
+      expect(bench2.muscle_secondary).toBe('shoulders'); // Override greift bei NULL
       db.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

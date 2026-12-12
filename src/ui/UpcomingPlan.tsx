@@ -3,6 +3,7 @@ import { api, todayISO, type DropRow, type ExerciseRow, type SwapRow, type Worko
 import { ExerciseDetailsPanel } from './ExerciseDetails';
 import { EQUIPMENT_LABELS, ExercisePicker, ExerciseTile, MUSCLE_LABELS } from './ExercisePicker';
 import { SortableList } from './SortableList';
+import { Card, Btn, Input3d } from './components';
 
 /**
  * UpcomingPlan — Vorschau der bevorstehenden Trainingstage im Workout-Bereich.
@@ -135,13 +136,13 @@ function DayPlan({ date }: { date: string }) {
         </p>
       )}
       {showDrops && plan.drops.length > 0 && (
-        <ul className="space-y-1 rounded-lg border border-dashed border-base-300 p-2">
+        <ul className="space-y-1 rounded-btn border border-dashed border-base-300 p-2">
           {plan.drops.map((d) => (
             <li key={d.exercise_id} className="flex items-center justify-between gap-2 text-sm opacity-70">
               <span className="line-through">{d.name}</span>
-              <button className="btn btn-ghost btn-xs" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
+              <Btn variant="ghost" size="xs" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
                 ↺
-              </button>
+              </Btn>
             </li>
           ))}
         </ul>
@@ -155,10 +156,10 @@ function DayPlan({ date }: { date: string }) {
         renderItem={(ex, dragging) => {
           const swapToMe = plan.swaps.find((s) => s.to_exercise === ex.id);
           return (
-            <div className={`flex items-center gap-2.5 rounded-lg bg-base-200 px-2.5 py-1.5 text-sm ${dragging ? 'ring-1 ring-primary' : ''}`}>
+            <div className={`flex items-center gap-2.5 rounded-btn bg-base-200 px-2.5 py-1.5 text-sm ${dragging ? 'ring-1 ring-primary' : ''}`}>
               <ExerciseTile muscleGroup={ex.muscle_group} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[10px] uppercase tracking-wider text-base-content/50">
+                <span className="block text-xs uppercase tracking-[0.14em] text-base-content/50">
                   {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group}
                 </span>
                 <span className="block truncate font-medium">{ex.name}</span>
@@ -167,38 +168,40 @@ function DayPlan({ date }: { date: string }) {
                     ⇄ statt {swapToMe.from_name}
                   </span>
                 )}
-                <span className="block text-[11px] text-base-content/50">
+                <span className="block text-xs text-base-content/50">
                   {ex.kategorie === 'cardio'
                     ? `Cardio · ${ex.dauer_min ?? '?'} min${ex.hf_ziel != null ? ` · HF ≤ ${ex.hf_ziel}` : ''}`
                     : ex.kategorie === 'mobility'
-                      ? `Mobility · ${ex.target_reps}`
+                      ? `Mobility · ${ex.dauer_min != null ? `${ex.dauer_min} min` : ex.target_reps}`
                       : `${EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · ${ex.sets ?? ex.default_sets}×${ex.target_reps}`}
                 </span>
                 <ExerciseDetailsPanel exerciseId={ex.id} />
               </span>
               <span className="flex shrink-0 items-center gap-1">
                 {swapToMe ? (
-                  <button className="btn btn-ghost btn-xs text-primary" aria-label="Tausch aufheben" title="Tausch aufheben (Originalübung wiederherstellen)" onClick={() => void doUnswap(swapToMe.from_exercise)}>
+                  <Btn variant="ghost" size="xs" className="text-primary" aria-label="Tausch aufheben" title="Tausch aufheben (Originalübung wiederherstellen)" onClick={() => void doUnswap(swapToMe.from_exercise)}>
                     ↺
-                  </button>
+                  </Btn>
                 ) : (
-                  <button
-                    className="btn btn-ghost btn-xs"
+                  <Btn
+                    variant="ghost"
+                    size="xs"
                     aria-label={`${ex.name} tauschen`}
                     title="Alternativübung wählen"
                     onClick={() => void openSwap(ex.id)}
                   >
                     ⇄
-                  </button>
+                  </Btn>
                 )}
-                <button
-                  className="btn btn-ghost btn-xs text-error"
+                <Btn
+                  variant="ghost"
+                  size="xs"
                   aria-label={`${ex.name} aus dem Training entfernen`}
                   title="Aus diesem Trainingstag entfernen (bleibt in der Datenbank)"
                   onClick={() => void doDrop(ex.id)}
                 >
                   ✕
-                </button>
+                </Btn>
               </span>
             </div>
           );
@@ -214,9 +217,9 @@ function DayPlan({ date }: { date: string }) {
         />
       )}
       {plan.exercises.length > 10 && (
-        <button className="btn btn-ghost btn-xs px-0" onClick={() => setShowAll((v) => !v)}>
+        <Btn variant="ghost" size="xs" className="px-0" onClick={() => setShowAll((v) => !v)}>
           {showAll ? 'weniger anzeigen' : `alle ${plan.exercises.length} Übungen anzeigen`}
-        </button>
+        </Btn>
       )}
     </div>
   );
@@ -274,13 +277,13 @@ export function UpcomingPlan({
   };
 
   return (
-    <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+    <Card compact>
       <h2 className="font-semibold">Bevorstehende Trainings</h2>
       <p className="mt-0.5 text-xs text-base-content/60">
         Woche vorplanen: Trainingstage verschieben, Übungen tauschen/entfernen oder per Drag &amp; Drop (⠿) umsortieren —
         am Trainingstag selbst nur noch Zeit, Energie und Muskelkater einstellen.
       </p>
-      <ul className="mt-2 divide-y divide-base-300 rounded-lg border border-base-300">
+      <ul className="mt-2 divide-y divide-base-300 rounded-btn border border-base-300">
         {upcoming.map((u) => {
           const open = openDate === u.date;
           const movingThis = moveFor === u.date;
@@ -293,7 +296,7 @@ export function UpcomingPlan({
                   onClick={() => setOpenDate(open ? null : u.date)}
                 >
                   {doneDates?.has(u.date) ? (
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-success text-[10px] font-bold text-success-content" aria-label="Training abgeschlossen">
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-success text-xs font-bold text-success-content" aria-label="Training abgeschlossen">
                       ✓
                     </span>
                   ) : (
@@ -306,8 +309,9 @@ export function UpcomingPlan({
                   </span>
                   <span className="ml-auto text-xs text-base-content/50">{open ? '▲' : '▼'}</span>
                 </button>
-                <button
-                  className="btn btn-ghost btn-xs"
+                <Btn
+                  variant="ghost"
+                  size="xs"
                   aria-label={`Training am ${u.date} verschieben`}
                   title="Auf anderes Datum verschieben"
                   onClick={() => {
@@ -316,21 +320,21 @@ export function UpcomingPlan({
                   }}
                 >
                   ⇅
-                </button>
+                </Btn>
               </div>
               {movingThis && (
                 <div className="flex gap-2 px-3 pb-2">
-                  <input
+                  <Input3d
                     type="date"
-                    className="input input-sm field-3d flex-1 text-xs"
+                    className="input-sm flex-1 text-xs"
                     value={moveTo}
                     min={todayISO()}
                     aria-label="Neues Datum"
                     onChange={(e) => setMoveTo(e.target.value)}
                   />
-                  <button className="btn btn-primary btn-xs" disabled={!moveTo || moveTo === u.date || moving} onClick={() => void doMove(u.date)}>
+                  <Btn variant="primary" size="sm" disabled={!moveTo || moveTo === u.date || moving} onClick={() => void doMove(u.date)}>
                     {moving ? '…' : 'Verschieben'}
-                  </button>
+                  </Btn>
                 </div>
               )}
               {open && <DayPlan date={u.date} />}
@@ -338,6 +342,6 @@ export function UpcomingPlan({
           );
         })}
       </ul>
-    </section>
+    </Card>
   );
 }

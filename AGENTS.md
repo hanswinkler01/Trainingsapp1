@@ -1,5 +1,9 @@
 # AGENTS.md — Traningsapp
 
+## Design-System (verbindlich für jeden Prompt)
+- **[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) ist verbindlich** — jeder Prompt in diesem Projekt hält sich strikt an die dort definierten Design-Tokens (exakte Hex-Farben, Typografie, Abstands-Skala, Border-Radius, Schatten, Button-/Karten-Komponenten) auf Basis des aktiven Corporate Designs `design-mci/` („MCI Dark + Glow", Theme `mci-glow`). Abweichungen nur nach expliziter Rücksprache mit dem User.
+- `design-v2/` (H. v2 „Koralle“) gehört zu einem anderen Projekt und bleibt unberührt.
+
 Wichtige Betriebsfakten für Agents an diesem Projekt (Stand 2026-12-06).
 
 ## Git / GitHub
@@ -21,8 +25,8 @@ Wichtige Betriebsfakten für Agents an diesem Projekt (Stand 2026-12-06).
 - Lokal liest der Server nur `process.env` (kein dotenv): `env $(cat .env) npm run server`. Compose liest `.env` automatisch.
 
 ## Design-System-Quirk
-- DaisyUI speichert Theme-Farben als oklch-Tripel (`--p: 70% .2 45`); `design-v2/components.css` braucht volle Farben. Fix: Override-Block am Ende von `src/index.css` (`.btn-3d { background: oklch(var(--p)); … }`, Fokus-Ring `oklch(var(--p))`). Bei Theme-Wechsel daran denken.
-- Theme `mci` (in `index.html`): Primary #FF6B00, dunkler Grund; Montserrat.
+- DaisyUI speichert Theme-Farben als oklch-Kanäle (`--p: …`); Komponenten-Klassen brauchen volle Farben → in `design-mci/components.css` immer `oklch(var(--p))` verwenden (Override-Block liegt dort, nicht mehr in `src/index.css`). Bei Theme-Wechsel daran denken.
+- Theme `mci-glow` (in `index.html`): Primary #FF6B00, Grund #0E0E10, Karten #17171B; Montserrat + IBM Plex Mono. Verbindliche Tokens: [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md).
 
 ## Dev-Workflow
 - API: `node server/index.ts` (:3001). Vite: `npx vite --port 5199` (5173 belegt) mit Proxy `/api`→3001.

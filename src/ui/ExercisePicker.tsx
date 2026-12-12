@@ -1,12 +1,16 @@
-import { useMemo, useState } from 'react';
-import type { ExerciseRow } from '../api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, type ExerciseRow } from '../api';
 import { IconDumbbell } from './icons';
+import { Btn, Input3d, Select3d } from './components';
 
 /**
  * ExercisePicker — Bottom-Sheet zum Übungswechsel (⇄), orientiert an gängigen
  * Fitness-Apps: Suche + Kategorie-Chips (filtern client-seitig, keine Requests),
  * Liste mit Icon-Tile, Muskelgruppen-Label, Name und Equipment-Badge.
  * Auswahl wird sofort übernommen (onSelect).
+ * V2a: mit `allowCreate` zusätzlich Online-Suche (de.wikipedia.org, füllt Namens-Vorschläge)
+ * und ein Formular zum Anlegen eigener Übungen (POST /api/exercises) — die landen
+ * automatisch im Plan-Pool und bei den Austauschübungen.
  */
 
 export const EQUIPMENT_LABELS: Record<string, string> = {
@@ -26,20 +30,12 @@ export const MUSCLE_LABELS: Record<string, string> = {
   core: 'Rumpf',
 };
 
-const MUSCLE_TILE: Record<string, string> = {
-  chest: 'bg-rose-500/20 text-rose-300',
-  back: 'bg-sky-500/20 text-sky-300',
-  legs: 'bg-amber-500/20 text-amber-300',
-  shoulders: 'bg-violet-500/20 text-violet-300',
-  arms: 'bg-orange-500/20 text-orange-300',
-  core: 'bg-emerald-500/20 text-emerald-300',
-};
-
-/** Icon-Tile pro Übung — Farbe nach Muskelgruppe (Platzhalter für Übungs-Illustration). */
+/** Icon-Tile pro Übung — einheitlich Primary-Tint (Design-System: keine Fremdfarben pro Muskelgruppe). */
 export function ExerciseTile({ muscleGroup }: { muscleGroup: string }) {
+  void muscleGroup; // Kachel ist bewusst einheitlich — Muskelgruppe steht als Text daneben
   return (
     <span
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${MUSCLE_TILE[muscleGroup] ?? 'bg-base-300 text-base-content/60'}`}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-btn bg-primary/10 text-primary"
       aria-hidden
     >
       <IconDumbbell size={18} />
@@ -55,15 +51,69 @@ export function ExercisePicker({
   loading,
   onSelect,
   onClose,
+  allowCreate = false,
+  onCreated,
 }: {
   title: string;
   items: ExerciseRow[];
   loading: boolean;
   onSelect: (ex: ExerciseRow) => void;
   onClose: () => void;
+  /** V2a: eigene Übung anlegen (mit Online-Suche) erlauben */
+  allowCreate?: boolean;
+  onCreated?: (ex: ExerciseRow) => void;
 }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<Cat>('all');
+  // V2a Create-Formular
+  const [newName, setNewName] = useState('');
+  const [newMuscle, setNewMuscle] = useState('chest');
+  const [newMuscle2, setNewMuscle2] = useState('');
+  const [newEquip, setNewEquip] = useState('dumbbell');
+  const [newCat, setNewCat] = useState<'compound' | 'isolation'>('isolation');
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [createMsg, setCreateMsg] = useState('');
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // V2a: Online-Suche (de.wikipedia.org) liefert Namens-Vorschläge fürs datalist
+  useEffect(() => {
+    if (!allowCreate) return;
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    const needle = newName.trim();
+    if (needle.length < 3) {
+      setSuggestions([]);
+      return;
+    }
+    searchTimer.current = setTimeout(() => {
+      api.searchExercises(needle).then((r) => setSuggestions(r.results)).catch(() => setSuggestions([]));
+    }, 350);
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, [newName, allowCreate]);
+
+  const createExercise = async () => {
+    setCreating(true);
+    setCreateMsg('');
+    try {
+      const r = await api.createExercise({
+        name: newName.trim(),
+        muscle_group: newMuscle,
+        muscle_secondary: newMuscle2 === '' ? null : newMuscle2,
+        equipment: newEquip,
+        category: newCat,
+        cue: '',
+      });
+      onCreated?.(r.exercise);
+      setNewName('');
+      setCreateMsg(`„${r.exercise.name}“ angelegt — ist jetzt in Plan & Tausch verfügbar.`);
+    } catch (e) {
+      setCreateMsg(e instanceof Error ? e.message : 'Anlegen fehlgeschlagen');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -84,13 +134,13 @@ export function ExercisePicker({
       <div className="relative flex max-h-[78vh] flex-col rounded-t-2xl border border-base-300 bg-base-100 p-4 shadow-card">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="font-semibold">{title}</h2>
-          <button className="btn btn-ghost btn-sm btn-circle" aria-label="Picker schließen" onClick={onClose}>
+          <Btn variant="ghost" size="sm" circle aria-label="Picker schließen" onClick={onClose}>
             ✕
-          </button>
+          </Btn>
         </div>
-        <input
+        <Input3d
           type="search"
-          className="input input-sm field-3d w-full"
+          className="input-sm w-full"
           placeholder="Übung suchen…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -104,14 +154,15 @@ export function ExercisePicker({
               ['isolation', 'Isolation'],
             ] as [Cat, string][]
           ).map(([value, label]) => (
-            <button
+            <Btn
               key={value}
-              className={`btn btn-sm ${cat === value ? 'btn-primary' : 'btn-outline'}`}
+              size="sm"
+              variant={cat === value ? 'primary' : 'outline'}
               aria-pressed={cat === value}
               onClick={() => setCat(value)}
             >
               {label}
-            </button>
+            </Btn>
           ))}
         </div>
         <ul className="mt-3 flex-1 space-y-1.5 overflow-y-auto pr-1">
@@ -120,13 +171,14 @@ export function ExercisePicker({
           {filtered.map((a) => (
             <li key={a.id}>
               <button
-                className="flex w-full items-center gap-3 rounded-lg border border-base-300 bg-base-200 px-3 py-2 text-left hover:border-primary/50"
+                className="flex w-full items-center gap-3 rounded-btn border border-base-300 bg-base-200 px-3 py-2 text-left hover:border-primary/50"
                 onClick={() => onSelect(a)}
               >
                 <ExerciseTile muscleGroup={a.muscle_group} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] uppercase tracking-wider text-base-content/50">
+                  <span className="block text-xs uppercase tracking-[0.14em] text-base-content/50">
                     {MUSCLE_LABELS[a.muscle_group] ?? a.muscle_group}
+                    {a.muscle_secondary ? ` · ${MUSCLE_LABELS[a.muscle_secondary] ?? a.muscle_secondary}` : ''}
                   </span>
                   <span className="block truncate text-sm font-medium">{a.name}</span>
                 </span>
@@ -137,6 +189,53 @@ export function ExercisePicker({
             </li>
           ))}
         </ul>
+
+        {/* V2a: eigene Übung anlegen (Online-Vorschläge via de.wikipedia.org) */}
+        {allowCreate && (
+          <div className="mt-3 border-t border-base-300 pt-3">
+            <p className="text-xs font-semibold">Übung nicht dabei? Eigene anlegen:</p>
+            <Input3d
+              type="text"
+              list="exercise-suggestions"
+              className="input-sm mt-2 w-full"
+              placeholder="Name der Übung… (Vorschläge erscheinen beim Tippen)"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              aria-label="Name der neuen Übung"
+            />
+            <datalist id="exercise-suggestions">
+              {suggestions.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Select3d className="select-sm" value={newMuscle} onChange={(e) => setNewMuscle(e.target.value)} aria-label="Muskelgruppe">
+                {Object.entries(MUSCLE_LABELS).map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </Select3d>
+              <Select3d className="select-sm" value={newMuscle2} onChange={(e) => setNewMuscle2(e.target.value)} aria-label="Sekundäre Muskelgruppe (optional)">
+                <option value="">Sekundär: keine</option>
+                {Object.entries(MUSCLE_LABELS).map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </Select3d>
+              <Select3d className="select-sm" value={newEquip} onChange={(e) => setNewEquip(e.target.value)} aria-label="Equipment">
+                {Object.entries(EQUIPMENT_LABELS).map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </Select3d>
+              <Select3d className="select-sm" value={newCat} onChange={(e) => setNewCat(e.target.value as 'compound' | 'isolation')} aria-label="Kategorie">
+                <option value="isolation">Isolation</option>
+                <option value="compound">Grundübung</option>
+              </Select3d>
+            </div>
+            <Btn variant="outline" size="sm" className="mt-2 w-full" disabled={creating || newName.trim().length < 3} onClick={() => void createExercise()}>
+              {creating ? 'Anlegen…' : 'Übung anlegen (kommt in Plan & Tausch)'}
+            </Btn>
+            {createMsg && <p className="mt-1 text-xs text-base-content/60">{createMsg}</p>}
+          </div>
+        )}
       </div>
     </div>
   );

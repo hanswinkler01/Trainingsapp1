@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { splitFor, pickExercisesForDay, pickCardioMobility, hfZonesForUser, SPLIT_LABELS } from '../shared/algorithm.js';
+import { splitFor, pickExercisesForDay, pickCardioMobility, hfZonesForUser, SPLIT_LABELS, SPLIT_MUSCLES } from '../shared/algorithm.js';
+import { CFG } from '../shared/config.ts';
 
 type SplitKey = keyof typeof SPLIT_LABELS;
 import { equipmentFilter } from './routes/equipment.ts';
@@ -11,7 +12,8 @@ import { equipmentFilter } from './routes/equipment.ts';
  * - generatePlan(db, userId): liest die Trainingstage des Users, wählt pro Tag per
  *   splitFor()/pickExercisesForDay() die Übungen (Equipment-gefiltert, max. 5–6 pro Tag,
  *   Ganzkörper-Tage rotieren -> nicht jeden Tag dieselben Übungen) und speichert sie
- *   in plan_exercises.
+ *   in plan_exercises. V2: zusätzlich Cardio (2x/Woche, 3x bei Ausdauerziel) und
+ *   Mobility (3x/Woche à 10–15 min) als plan_items mit dauer_min/hf_ziel (satz=0).
  * - ensurePlan(db, userId): generiert nur, wenn noch kein Plan existiert (lazy).
  * - Wird aufgerufen bei: Registrierung, PUT /api/schedule/days, PUT /api/equipment
  *   und lazy in dayPlan (/api/workouts/today + /day/:date).
@@ -27,8 +29,17 @@ export function generatePlan(db: DatabaseSync, userId: number): void {
   const all = db
     .prepare(`SELECT * FROM exercises WHERE 1=1${sql} ORDER BY name`)
     .all(...params) as { id: string; muscle_group: string; category: string; name: string; kategorie?: string }[];
-  // V3: Split-Picks nur aus Kraftübungen — Cardio/Mobility kommen gezielt über pickCardioMobility dazu
+  // V2/V3: Split-Picks nur aus Kraftübungen — Cardio/Mobility kommen gezielt über pickCardioMobility dazu.
+  // Cardio/Mobility-Pool bewusst OHNE Equipment-Filter (globale Übungen, z. B. Laufen = bodyweight).
   const kraftPool = all.filter((e) => !e.kategorie || e.kategorie === 'kraft');
+  const cmPool = db
+    .prepare("SELECT * FROM exercises WHERE kategorie IN ('cardio','mobility') ORDER BY name")
+    .all() as { id: string; muscle_group: string; category: string; name: string; kategorie?: string }[];
+
+  // V2: Cardio 2x/Woche, 3x bei Ausdauerziel (goal 'ausdauer') — Spec V2 §1
+  const profile = db.prepare('SELECT goal FROM user_profile WHERE user_id = ?').get(userId) as { goal: string } | undefined;
+  const cardioSessions =
+    profile?.goal === 'ausdauer' ? CFG.ADAPTATION.cardioSessionsPerWeekAusdauer : CFG.ADAPTATION.cardioSessionsPerWeek;
 
   db.prepare('DELETE FROM plan_exercises WHERE user_id = ?').run(userId);
   const ins = db.prepare(
@@ -39,12 +50,17 @@ export function generatePlan(db: DatabaseSync, userId: number): void {
     const split = (splits[i] ?? 'full_body') as SplitKey;
     const label = SPLIT_LABELS[split] ?? split;
     const chosen = pickExercisesForDay(kraftPool, split, i);
-    // V3: jede Einheit + 1 Mobility, jeder 2. Tag zusätzlich 1 Cardio (dauer_min/hf_ziel)
-    const { mobility, cardio } = pickCardioMobility(all, i, hfMax);
+    // V2: Cardio/Mobility wochenweise verteilt — 2x (bzw. 3x) Cardio, 3x Mobility à 10–15 min,
+    // als plan_items mit dauer_min (satz=0) + hf_ziel (Zone 2: 60–70 % HFmax).
+    // V2a: Mobility-Vorschlag passend zum Split des Tages (preferredMuscles = SPLIT_MUSCLES[split])
+    const { mobility, cardio } = pickCardioMobility(cmPool, i, days.length, hfMax, {
+      cardioSessions,
+      preferredMuscles: SPLIT_MUSCLES[split] ?? [],
+    });
     const items: { ex: (typeof all)[number]; dauer_min: number | null; hf_ziel: number | null }[] = [
       ...chosen.map((ex) => ({ ex, dauer_min: null, hf_ziel: null })),
     ];
-    if (mobility) items.push({ ex: mobility, dauer_min: null, hf_ziel: null });
+    if (mobility) items.push({ ex: mobility.exercise, dauer_min: mobility.dauerMin, hf_ziel: null });
     if (cardio) items.push({ ex: cardio.exercise, dauer_min: cardio.dauerMin, hf_ziel: cardio.hfZiel });
     items.forEach((it, pos) => ins.run(userId, d.weekday, it.ex.id, pos, label, it.dauer_min, it.hf_ziel));
   });

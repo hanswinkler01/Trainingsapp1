@@ -67,6 +67,8 @@ export interface ExerciseRow {
   id: string;
   name: string;
   muscle_group: string;
+  /** V2a: sekundär angesprochene Muskelgruppe (für Austauschübungen) */
+  muscle_secondary?: string | null;
   category: 'compound' | 'isolation';
   /** V3: kraft | cardio | mobility (Spec §3) */
   kategorie?: string;
@@ -129,6 +131,8 @@ export interface DayPlanResponse {
   exercises: WorkoutEntry[];
   swaps: SwapRow[];
   drops: DropRow[];
+  /** V2a: ad-hoc zum Tag hinzugefügte Übungen (workout_adds). */
+  adds?: DropRow[];
   phase?: 'aufbau' | 'deload';
   volumeFactor?: number;
   lockedIds?: string[];
@@ -182,6 +186,14 @@ export interface WeekDecision {
   woche: number;
   phase: 'aufbau' | 'deload';
   volumeFactor: number;
+  /** V2: typ-getrennte Deload-Faktoren — Kraft × kraftFactor, Cardio-Dauer × cardioDauerFactor. */
+  kraftFactor: number;
+  cardioDauerFactor: number;
+  /** V2: Mobility-Dauer in der Deload-Woche bei Kater-Ø > 2 (sonst null = konstant). */
+  mobilityDauerMin: number | null;
+  /** V2: +5 min alle 2 Wochen bei ACWR < 1,0 (nur Aufbau) — wird als dauerBonusMin akkumuliert. */
+  dauerProgressionMin: number;
+  dauerBonusMin?: number;
   acwr: number | null;
   acute: number;
   chronic: number;
@@ -214,16 +226,32 @@ export interface AdaptationStatus {
   bodyToday: BodyMetricRow | null;
   /** V2: Cardio-TRIMP der letzten 7 Tage + HF-Zonen (aus dem Profil). */
   cardio7d: { sessions: number; trimp: number };
+  /** V2a: Mobility der letzten 7 Tage (Sessions, Minuten, Load = dauer_min × 2). */
+  mobility7d: { sessions: number; min: number; load: number };
   hf: { rest: number; max: number };
 }
 
-/** Cardio-Session (V2: Quelle Watch via Health Connect oder manuell). */
+/** Cardio-Session (V2: Quelle Watch via Health Connect oder manuell; V2a: + Gefühl 1–5). */
 export interface CardioLogRow {
   id: number;
   user_id: number;
   date: string;
   dauer_min: number;
   hf_avg: number | null;
+  gefuehl: number | null;
+  quelle: 'app' | 'watch';
+  created_at: string;
+}
+
+/** Mobility-Session (V2a: manuelles Logging Dauer + Kater 0–3; Load = dauer_min × 2). */
+export interface MobilityLogRow {
+  id: number;
+  user_id: number;
+  date: string;
+  exercise_id: string | null;
+  exercise_name?: string | null;
+  dauer_min: number;
+  kater: number | null;
   quelle: 'app' | 'watch';
   created_at: string;
 }
@@ -441,6 +469,25 @@ export const api = {
   getExercises: (muscleGroup?: string) =>
     req<{ exercises: ExerciseRow[] }>(`/api/exercises${muscleGroup ? `?muscle_group=${muscleGroup}` : ''}`),
   getExercise: (id: string) => req<{ exercise: ExerciseRow; details: ExerciseDetails | null }>(`/api/exercises/${id}`),
+  /** V2a: Online-Suche nach Übungsnamen (de.wikipedia.org OpenSearch) — liefert Seitentitel. */
+  searchExercises: (q: string) => req<{ results: string[] }>(`/api/exercises/search?q=${encodeURIComponent(q)}`),
+  /** V2a: eigene Übung anlegen (id 'custom_…') — landet automatisch im Plan-Pool + Alternativen. */
+  createExercise: (body: {
+    name: string;
+    muscle_group: string;
+    muscle_secondary?: string | null;
+    equipment: string;
+    category?: 'compound' | 'isolation';
+    default_sets?: number;
+    target_reps?: string;
+    target_rir?: number;
+    cue?: string;
+  }) => req<{ exercise: ExerciseRow }>('/api/exercises', { method: 'POST', body: JSON.stringify(body) }),
+  /** V2a: Übung ad hoc zum Trainingstag hinzufügen (workout_adds) — Antwort ist der neue Tagesplan. */
+  addWorkoutAdd: (exercise: string, date?: string) =>
+    req<DayPlanResponse>('/api/workouts/adds', { method: 'POST', body: JSON.stringify({ exercise, ...(date ? { date } : {}) }) }),
+  removeWorkoutAdd: (exercise: string, date?: string) =>
+    req<DayPlanResponse>(`/api/workouts/adds/${date ?? todayISO()}/${exercise}`, { method: 'DELETE' }),
   getTodayWorkout: () => req<DayPlanResponse>('/api/workouts/today'),
   getDayPlan: (date: string) => req<DayPlanResponse>(`/api/workouts/day/${date}`),
   /** Drag&Drop-Reihenfolge eines Tages speichern — Antwort ist der neu sortierte Tagesplan. */
@@ -526,10 +573,15 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getCardio: () => req<{ entries: CardioLogRow[] }>('/api/recovery/cardio'),
-  /** Manuelle Cardio-Session (Fallback / geplante Cardio-Einheit aus dem Plan, quelle 'app'). */
-  addCardio: (body: { date?: string; dauer_min: number; hf_avg?: number | null }) =>
+  /** Manuelle Cardio-Session (Fallback / geplante Cardio-Einheit aus dem Plan, quelle 'app') — V2a: + gefuehl 1–5. */
+  addCardio: (body: { date?: string; dauer_min: number; hf_avg?: number | null; gefuehl?: number | null }) =>
     req<{ entry: CardioLogRow }>('/api/recovery/cardio', { method: 'POST', body: JSON.stringify(body) }),
   deleteCardio: (id: number) => req<{ ok: boolean }>(`/api/recovery/cardio/${id}`, { method: 'DELETE' }),
+  /** V2a: Mobility-Sessions (manuelles Logging Dauer + Kater 0–3; Load = dauer_min × 2 in dailyLoads). */
+  getMobility: () => req<{ entries: MobilityLogRow[] }>('/api/recovery/mobility'),
+  addMobility: (body: { date?: string; exercise_id?: string | null; dauer_min: number; kater?: number | null }) =>
+    req<{ entry: MobilityLogRow }>('/api/recovery/mobility', { method: 'POST', body: JSON.stringify(body) }),
+  deleteMobility: (id: number) => req<{ ok: boolean }>(`/api/recovery/mobility/${id}`, { method: 'DELETE' }),
   /** V3: Lern-Historie der letzten 8 Wochen + gelernte user_params (Spec §5.3). */
   getLearning: () => req<LearningResponse>('/api/recovery/learning'),
   /** V3: per-Muskelgruppen-Lernen — Zielerreichung 28d + gelernte Rate pro Muskelgruppe. */

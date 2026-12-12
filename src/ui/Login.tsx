@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ApiError, api, type User } from '../api';
 import { IconDumbbell } from './icons';
+import { Card, Btn, Btn3d, Input3d } from './components';
 
 /**
  * Login-Screen — Multi-User wie in der Meal-Prep-App: E-Mail + Passwort,
@@ -37,50 +38,54 @@ export function Login({ onSuccess, onShowDatenschutz }: { onSuccess: (u: User) =
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
-      <div className="card border border-base-300 bg-base-100 p-6 shadow-card">
+      <Card>
         <div className="mb-4 flex items-center gap-2">
           <IconDumbbell size={24} />
           <h1 className="text-2xl font-bold">Traningsapp</h1>
         </div>
 
         <div className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-base-200 p-1 text-sm">
-          <button
-            className={`btn btn-sm rounded-full ${mode === 'login' ? 'btn-primary' : 'btn-ghost'}`}
+          <Btn
+            size="sm"
+            className="rounded-full"
+            variant={mode === 'login' ? 'primary' : 'ghost'}
             onClick={() => { setMode('login'); setError(''); }}
           >
             Anmelden
-          </button>
-          <button
-            className={`btn btn-sm rounded-full ${mode === 'register' ? 'btn-primary' : 'btn-ghost'}`}
+          </Btn>
+          <Btn
+            size="sm"
+            className="rounded-full"
+            variant={mode === 'register' ? 'primary' : 'ghost'}
             onClick={() => { setMode('register'); setError(''); }}
           >
             Registrieren
-          </button>
+          </Btn>
         </div>
 
         {error && <p className="mb-2 text-sm text-error">{error}</p>}
 
         {mode === 'register' && (
-          <input
-            className="input field-3d mb-2 w-full"
+          <Input3d
+            className="mb-2 w-full"
             placeholder="Name"
             autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         )}
-        <input
+        <Input3d
           type="email"
-          className="input field-3d mb-2 w-full"
+          className="mb-2 w-full"
           placeholder="E-Mail"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <input
+        <Input3d
           type="password"
           autoFocus
-          className="input field-3d w-full"
+          className="w-full"
           placeholder={mode === 'register' ? 'Passwort (min. 8 Zeichen)' : 'Passwort'}
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           minLength={mode === 'register' ? 8 : undefined}
@@ -108,10 +113,10 @@ export function Login({ onSuccess, onShowDatenschutz }: { onSuccess: (u: User) =
           </label>
         )}
 
-        <button className="btn btn-3d btn-primary mt-4 w-full" onClick={() => void submit()} disabled={busy || !email || !password || (mode === 'register' && !name)}>
+        <Btn3d className="mt-4 w-full" onClick={() => void submit()} disabled={busy || !email || !password || (mode === 'register' && !name)}>
           {busy ? '…' : mode === 'login' ? 'Anmelden' : 'Konto erstellen'}
-        </button>
-      </div>
+        </Btn3d>
+      </Card>
       <p className="mt-4 text-center text-xs text-base-content/50">
         <button type="button" className="link link-hover" onClick={onShowDatenschutz}>
           Datenschutzerklärung

@@ -1,4 +1,5 @@
 import { todayISO, type ScheduleInfo } from '../api';
+import { Card } from './components';
 
 /**
  * WeekStrip — Wochenplan (Mo–So) mit einem Punkt pro Trainingstag.
@@ -43,31 +44,31 @@ export function WeekStrip({
   });
 
   return (
-    <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+    <Card compact>
       <h2 className="font-semibold">Diese Woche</h2>
       <div className="mt-2 grid grid-cols-7 gap-1">
         {cells.map((c) => (
           <button
             key={c.iso}
-            className={`flex flex-col items-center rounded-lg border px-1 py-2 text-center ${
+            className={`flex flex-col items-center rounded-btn border px-1 py-2 text-center ${
               c.isToday ? 'border-primary bg-primary/10' : 'border-base-300 bg-base-200 hover:bg-base-300'
             }`}
             title={c.isDone ? `${c.iso} · abgeschlossen` : c.isTraining ? `${c.iso} · ${c.label}` : `${c.iso} · Ruhetag`}
             onClick={() => (c.isToday && c.isTraining ? onStartToday() : c.isTraining ? onSelectDay(c.iso) : undefined)}
           >
-            <span className="text-[10px] uppercase tracking-wider text-base-content/50">{WD_SHORT[c.wd]}</span>
+            <span className="text-xs uppercase tracking-[0.14em] text-base-content/50">{WD_SHORT[c.wd]}</span>
             <span className={`text-sm font-semibold ${c.isToday ? 'text-primary' : ''}`}>{c.dayNum}</span>
             {c.isDone ? (
-              <span className="mt-1 flex h-4 w-4 items-center justify-center rounded-full bg-success text-[10px] font-bold text-success-content" aria-label="Training abgeschlossen">
+              <span className="mt-1 flex h-4 w-4 items-center justify-center rounded-full bg-success text-xs font-bold text-success-content" aria-label="Training abgeschlossen">
                 ✓
               </span>
             ) : (
               <span className={`mt-1 h-1.5 w-1.5 rounded-full ${c.isTraining ? 'bg-primary' : 'bg-base-content/20'}`} aria-label={c.isTraining ? 'Trainingstag' : 'Ruhetag'} />
             )}
-            <span className="mt-0.5 w-full truncate text-[9px] text-base-content/50">{c.isTraining ? c.label : ''}</span>
+            <span className="mt-0.5 w-full truncate text-xs text-base-content/50">{c.isTraining ? c.label : ''}</span>
           </button>
         ))}
       </div>
-    </section>
+    </Card>
   );
 }

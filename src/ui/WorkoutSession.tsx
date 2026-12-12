@@ -5,6 +5,7 @@ import { adjustWorkout, parseRepsRange, progressionStepKg, recommendNextSet } fr
 import { IconCheck, IconDumbbell } from './icons';
 import { ExerciseDetailsPanel } from './ExerciseDetails';
 import { ExercisePicker, ExerciseTile } from './ExercisePicker';
+import { Card, Btn, Chip3d, Input3d } from './components';
 
 /**
  * WorkoutSession — eigene Seite für ein konkretes Training (Datum als Prop).
@@ -74,6 +75,10 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   const [swapFor, setSwapFor] = useState<string | null>(null);
   const [alts, setAlts] = useState<ExerciseRow[]>([]);
   const [altsLoading, setAltsLoading] = useState(false);
+  // V2a: Ad-hoc-Übung zum Tag hinzufügen (Picker über alle Übungen + eigene anlegen)
+  const [addPickerOpen, setAddPickerOpen] = useState(false);
+  const [allExercises, setAllExercises] = useState<ExerciseRow[]>([]);
+  const [addLoading, setAddLoading] = useState(false);
   // T3–T5: Live-Vorschlag für den nächsten Satz nach jedem geloggten Satz (pro Übung)
   const [nextHint, setNextHint] = useState<Record<string, { weight: number; reps: number; note: string }>>({});
   // Geführter Modus: eine Übung nach der anderen (Standard an)
@@ -88,9 +93,12 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   const [done, setDone] = useState<Record<string, boolean>>({});
   // Pausen-Timer
   const [rest, setRest] = useState(0);
-  // V3: Cardio-Einheiten (kategorie 'cardio') — dauer/hf loggen -> cardio_logs (TRIMP/ACWR)
-  const [cardioInputs, setCardioInputs] = useState<Record<string, { dauer: string; hf: string }>>({});
+  // V2: Cardio-Einheiten (kategorie 'cardio') — dauer/hf/gefuehl loggen -> cardio_logs (TRIMP/ACWR)
+  const [cardioInputs, setCardioInputs] = useState<Record<string, { dauer: string; hf: string; gefuehl: number | null }>>({});
   const [cardioDone, setCardioDone] = useState<Set<string>>(new Set());
+  // V2a: Mobility-Sessions (kategorie 'mobility' mit dauer_min) — dauer + kater 0–3 loggen -> mobility_logs
+  const [mobilityInputs, setMobilityInputs] = useState<Record<string, { dauer: string; kater: number | null }>>({});
+  const [mobilityDone, setMobilityDone] = useState<Set<string>>(new Set());
 
   const reload = () =>
     api.getDayPlan(date).then((r) => {
@@ -165,6 +173,30 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     }
   };
 
+  // V2a: beliebige Übung ad hoc zu diesem Tag hinzufügen (workout_adds)
+  const openAddPicker = async () => {
+    setAddPickerOpen(true);
+    setAddLoading(true);
+    try {
+      const r = await api.getExercises();
+      setAllExercises(r.exercises);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAddLoading(false);
+    }
+  };
+
+  const doAdd = async (exId: string) => {
+    try {
+      await api.addWorkoutAdd(exId, date);
+      setAddPickerOpen(false);
+      await reload();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const doDrop = async (exId: string) => {
     try {
       await api.addDrop(exId, date);
@@ -189,20 +221,37 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     return null;
   };
 
+  /** Mobility als Session (plan_item mit dauer_min, satz=0) statt als Satzfolge. */
+  const isMobilitySession = (ex: WorkoutEntry) => ex.kategorie === 'mobility' && ex.dauer_min != null;
+
   const allSetsDone = (ex: WorkoutEntry & { sets: number }): boolean => {
     if (ex.kategorie === 'cardio') return cardioDone.has(ex.id); // Cardio = 1 Session statt Sätze
+    if (isMobilitySession(ex)) return mobilityDone.has(ex.id); // V2a: Mobility-Session statt Sätze
     return firstUndoneSet(ex) === null;
   };
 
-  // V3: Cardio-Session loggen (dauer_min + Ø HF) — landet in cardio_logs, fließt als TRIMP in den ACWR
+  // V2: Cardio-Session loggen (dauer_min + Ø HF + Gefühl 1–5) — landet in cardio_logs, fließt als TRIMP in den ACWR
   const logCardio = async (ex: WorkoutEntry) => {
-    const inp = cardioInputs[ex.id] ?? { dauer: String(ex.dauer_min ?? 25), hf: ex.hf_ziel ? String(ex.hf_ziel) : '' };
+    const inp = cardioInputs[ex.id] ?? { dauer: String(ex.dauer_min ?? 25), hf: ex.hf_ziel ? String(ex.hf_ziel) : '', gefuehl: null };
     const dauer = Math.max(1, Math.round(Number(inp.dauer) || ex.dauer_min || 25));
     const hf = inp.hf === '' ? null : Math.min(220, Math.max(30, Math.round(Number(inp.hf) || 0)));
     try {
-      await api.addCardio({ date, dauer_min: dauer, hf_avg: hf });
+      await api.addCardio({ date, dauer_min: dauer, hf_avg: hf, gefuehl: inp.gefuehl ?? null });
       setCardioDone((prev) => new Set(prev).add(ex.id));
       setRest(CFG.DAY_FORM.defaultRestS);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // V2a: Mobility-Session loggen (dauer_min + Kater 0–3) — landet in mobility_logs (Load dauer×2)
+  // und spiegelt den Kater als body_metrics.muskelkater des Tages (Wochen-Update)
+  const logMobility = async (ex: WorkoutEntry) => {
+    const inp = mobilityInputs[ex.id] ?? { dauer: String(ex.dauer_min ?? 10), kater: null };
+    const dauer = Math.max(1, Math.round(Number(inp.dauer) || ex.dauer_min || 10));
+    try {
+      await api.addMobility({ date, exercise_id: ex.id, dauer_min: dauer, kater: inp.kater ?? null });
+      setMobilityDone((prev) => new Set(prev).add(ex.id));
     } catch (err) {
       console.error(err);
     }
@@ -329,9 +378,9 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   return (
     <div className="space-y-4">
       <header>
-        <button className="btn btn-ghost btn-sm -ml-2" onClick={onExit}>
+        <Btn variant="ghost" size="sm" className="-ml-2" onClick={onExit}>
           ← Zur Übersicht
-        </button>
+        </Btn>
         <p className="eyebrow mt-1">{date}</p>
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           <IconDumbbell size={22} /> {label || 'Training'}
@@ -339,23 +388,23 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
       </header>
 
       {!isTrainingDay && (
-        <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
+        <Card compact>
           <p className="text-sm text-base-content/60">An diesem Tag ist kein Training geplant.</p>
-        </section>
+        </Card>
       )}
 
       {isTrainingDay && activeExercises.length > 0 && (
         <>
           {/* Fortschritt + geführter Modus */}
-          <section className="card border border-primary/40 bg-base-100 p-4 shadow-card">
+          <Card compact className="border-primary/40">
             {!guided ? (
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm">
                   Fortschritt: <strong>{guidedDoneCount}</strong> von {activeExercises.length} Übungen abgeschlossen
                 </p>
-                <button className="btn btn-outline btn-sm" onClick={() => setGuided(true)}>
+                <Btn variant="outline" size="sm" onClick={() => setGuided(true)}>
                   Geführt starten ▶
-                </button>
+                </Btn>
               </div>
             ) : currentGuided ? (
               <div>
@@ -364,29 +413,31 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                 </p>
                 <progress className="progress progress-primary mt-2 w-full" value={guidedDoneCount} max={activeExercises.length} aria-label="Fortschritt" />
                 <div className="mt-2 flex gap-2">
-                  <button
-                    className="btn btn-outline btn-sm flex-1"
+                  <Btn
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
                     onClick={() => setGuidedSkip((prev) => new Set(prev).add(currentGuided.id))}
                   >
                     Überspringen →
-                  </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => setGuided(false)}>
+                  </Btn>
+                  <Btn variant="ghost" size="sm" onClick={() => setGuided(false)}>
                     Alle anzeigen
-                  </button>
+                  </Btn>
                 </div>
               </div>
             ) : (
               <div>
                 <p className="font-semibold">Training abgeschlossen — alle Sätze geloggt.</p>
-                <button className="btn btn-outline btn-sm mt-2" onClick={onExit}>
+                <Btn variant="outline" size="sm" className="mt-2" onClick={onExit}>
                   Zurück zur Übersicht
-                </button>
+                </Btn>
               </div>
             )}
-          </section>
+          </Card>
 
           {/* Pre-Workout-Check-in — Slider aktualisieren die Vorschau sofort live */}
-          <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+          <Card compact className="space-y-3">
             <h2 className="font-semibold">Check-in</h2>
             <Slider label="Verfügbare Zeit" value={minutes} min={15} max={90} onChange={setMinutes} format={(v) => `${v} min`} />
             <Slider label="Energie" value={energy} min={1} max={5} onChange={setEnergy} format={(v) => `${v} / 5`} />
@@ -395,7 +446,7 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
               {activeExercises.length} aktiv · geschätzt {Math.round(adjusted.totalMinutes)} min ·{' '}
               {adjusted.droppedIds.length} gestrichen
             </p>
-          </section>
+          </Card>
         </>
       )}
 
@@ -404,15 +455,18 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
         const timed = isTimedExercise(ex);
         const isCardio = ex.kategorie === 'cardio';
         const isMobility = ex.kategorie === 'mobility';
+        const isMobSession = isMobilitySession(ex);
         return (
-          <section
+          <Card
             key={ex.id}
-            className={`card border p-4 ${ex.dropped ? 'border-base-300 bg-base-100 opacity-50' : 'border-base-300 bg-base-100 shadow-card'}`}
+            compact
+            variant={ex.dropped ? 'flat' : 'default'}
+            className={ex.dropped ? 'opacity-50' : ''}
           >
             <div className="flex items-start gap-3">
               <ExerciseTile muscleGroup={ex.muscle_group} />
               <div className={`min-w-0 flex-1 ${ex.dropped ? 'line-through' : ''}`}>
-                <p className="text-[10px] uppercase tracking-wider text-base-content/50">{ex.muscle_group}</p>
+                <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">{ex.muscle_group}</p>
                 <h2 className="font-semibold">{ex.name}</h2>
                 <p className="text-xs text-base-content/60">
                   {ex.last
@@ -436,88 +490,164 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                   </span>
                 )}
                 <span className="badge badge-soft font-mono">
-                  {isCardio ? `Cardio ${ex.dauer_min ?? '?'} min` : `${ex.sets}×${ex.target_reps}`}
+                  {isCardio ? `Cardio ${ex.dauer_min ?? '?'} min` : isMobSession ? `Mobility ${ex.dauer_min ?? '?'} min` : `${ex.sets}×${ex.target_reps}`}
                 </span>
                 {isCardio && ex.hf_ziel != null && <span className="badge badge-soft badge-secondary">HF ≤ {ex.hf_ziel}</span>}
                 {isMobility && <span className="badge badge-soft badge-accent">Mobility</span>}
+                {(ex as unknown as { added_at?: string }).added_at && <span className="badge badge-soft badge-secondary badge-xs">+ heute hinzugefügt</span>}
                 {ex.swappedFrom ? (
-                  <button
-                    className="btn btn-ghost btn-xs text-primary"
+                  <Btn
+                    variant="ghost"
+                    size="xs"
+                    className="text-primary"
                     aria-label="Tausch aufheben"
                     title="Tausch aufheben (Originalübung wiederherstellen)"
                     onClick={() => void doUnswap(ex.swappedFrom as string)}
                   >
                     ↺
-                  </button>
+                  </Btn>
                 ) : (
-                  <button
-                    className={`btn btn-ghost btn-xs ${swapFor === ex.id ? 'text-primary' : ''}`}
+                  <Btn
+                    variant="ghost"
+                    size="xs"
+                    className={swapFor === ex.id ? 'text-primary' : ''}
                     aria-label="Übung tauschen"
                     title="Alternativübung wählen"
                     onClick={() => void openSwap(ex.id)}
                   >
                     ⇄
-                  </button>
+                  </Btn>
                 )}
-                <button
-                  className="btn btn-ghost btn-xs text-error"
+                <Btn
+                  variant="ghost"
+                  size="xs"
                   aria-label={`${ex.name} aus dem Training entfernen`}
                   title="Aus diesem Trainingstag entfernen (bleibt in der Datenbank)"
                   onClick={() => void doDrop(ex.id)}
                 >
                   ✕
-                </button>
+                </Btn>
               </div>
             </div>
             {ex.note && <p className="mt-1 text-xs text-warning">{ex.note}</p>}
 
-            {/* V3: Cardio-Einheit — Dauer + Ø HF statt Satz-Tabelle */}
+            {/* V2: Cardio-Einheit — Dauer + Ø HF + Gefühl statt Satz-Tabelle */}
             {!ex.dropped && isCardio && (
               <div
-                className={`mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border px-2 py-2 ${
+                className={`mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-btn border px-2 py-2 ${
                   cardioDone.has(ex.id) ? 'border-success bg-success/15' : 'border-base-300 bg-base-200'
                 }`}
               >
-                <button
-                  className={`btn btn-circle btn-sm ${cardioDone.has(ex.id) ? 'btn-success' : 'btn-outline'}`}
+                <Btn
+                  circle
+                  size="sm"
+                  variant={cardioDone.has(ex.id) ? 'success' : 'outline'}
                   aria-pressed={cardioDone.has(ex.id)}
                   aria-label="Cardio-Session loggen"
                   onClick={() => void logCardio(ex)}
                 >
                   {cardioDone.has(ex.id) ? <IconCheck size={16} /> : <span className="text-xs">▶</span>}
-                </button>
+                </Btn>
                 <label className="flex items-center gap-1 text-xs">
                   Dauer (min)
-                  <input
+                  <Input3d
                     type="number"
                     inputMode="numeric"
                     min={1}
                     max={600}
-                    className="input input-sm field-3d w-16 min-w-0 no-spinner"
+                    className="input-sm w-16 min-w-0 no-spinner"
                     value={cardioInputs[ex.id]?.dauer ?? String(ex.dauer_min ?? 25)}
                     disabled={cardioDone.has(ex.id)}
-                    onChange={(e) => setCardioInputs((p) => ({ ...p, [ex.id]: { dauer: e.target.value, hf: p[ex.id]?.hf ?? '' } }))}
+                    onChange={(e) =>
+                      setCardioInputs((p) => ({ ...p, [ex.id]: { dauer: e.target.value, hf: p[ex.id]?.hf ?? '', gefuehl: p[ex.id]?.gefuehl ?? null } }))
+                    }
                   />
                 </label>
                 <label className="flex items-center gap-1 text-xs">
                   Ø HF
-                  <input
+                  <Input3d
                     type="number"
                     inputMode="numeric"
                     min={30}
                     max={220}
-                    className="input input-sm field-3d w-14 min-w-0 no-spinner"
+                    className="input-sm w-14 min-w-0 no-spinner"
                     placeholder={ex.hf_ziel != null ? `≤ ${ex.hf_ziel}` : ''}
                     value={cardioInputs[ex.id]?.hf ?? ''}
                     disabled={cardioDone.has(ex.id)}
-                    onChange={(e) => setCardioInputs((p) => ({ ...p, [ex.id]: { dauer: p[ex.id]?.dauer ?? '', hf: e.target.value } }))}
+                    onChange={(e) =>
+                      setCardioInputs((p) => ({ ...p, [ex.id]: { dauer: p[ex.id]?.dauer ?? '', hf: e.target.value, gefuehl: p[ex.id]?.gefuehl ?? null } }))
+                    }
                   />
                 </label>
+                <span className="flex items-center gap-1 text-xs">
+                  Gefühl
+                  {[1, 2, 3, 4, 5].map((g) => (
+                    <Chip3d
+                      key={g}
+                      pressed={cardioInputs[ex.id]?.gefuehl === g}
+                      className="px-1.5 py-0.5 text-xs"
+                      disabled={cardioDone.has(ex.id)}
+                      aria-label={`Gefühl ${g} von 5`}
+                      onClick={() => setCardioInputs((p) => ({ ...p, [ex.id]: { dauer: p[ex.id]?.dauer ?? String(ex.dauer_min ?? 25), hf: p[ex.id]?.hf ?? '', gefuehl: g } }))}
+                    >
+                      {g}
+                    </Chip3d>
+                  ))}
+                </span>
                 {cardioDone.has(ex.id) && <span className="text-xs font-medium text-success">als Session geloggt (TRIMP)</span>}
               </div>
             )}
 
-            {!ex.dropped && !isCardio && (
+            {/* V2a: Mobility-Session (plan_item mit dauer_min) — Dauer + Kater 0–3 statt Satz-Tabelle */}
+            {!ex.dropped && isMobSession && (
+              <div
+                className={`mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-btn border px-2 py-2 ${
+                  mobilityDone.has(ex.id) ? 'border-success bg-success/15' : 'border-base-300 bg-base-200'
+                }`}
+              >
+                <Btn
+                  circle
+                  size="sm"
+                  variant={mobilityDone.has(ex.id) ? 'success' : 'outline'}
+                  aria-pressed={mobilityDone.has(ex.id)}
+                  aria-label="Mobility-Session loggen"
+                  onClick={() => void logMobility(ex)}
+                >
+                  {mobilityDone.has(ex.id) ? <IconCheck size={16} /> : <span className="text-xs">▶</span>}
+                </Btn>
+                <label className="flex items-center gap-1 text-xs">
+                  Dauer (min)
+                  <Input3d
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={600}
+                    className="input-sm w-16 min-w-0 no-spinner"
+                    value={mobilityInputs[ex.id]?.dauer ?? String(ex.dauer_min ?? 10)}
+                    disabled={mobilityDone.has(ex.id)}
+                    onChange={(e) => setMobilityInputs((p) => ({ ...p, [ex.id]: { dauer: e.target.value, kater: p[ex.id]?.kater ?? null } }))}
+                  />
+                </label>
+                <span className="flex items-center gap-1 text-xs">
+                  Kater
+                  {[0, 1, 2, 3].map((k) => (
+                    <Chip3d
+                      key={k}
+                      pressed={mobilityInputs[ex.id]?.kater === k}
+                      className="px-1.5 py-0.5 text-xs"
+                      disabled={mobilityDone.has(ex.id)}
+                      aria-label={`Muskelkater ${k} von 3`}
+                      onClick={() => setMobilityInputs((p) => ({ ...p, [ex.id]: { dauer: p[ex.id]?.dauer ?? String(ex.dauer_min ?? 10), kater: k } }))}
+                    >
+                      {k}
+                    </Chip3d>
+                  ))}
+                </span>
+                {mobilityDone.has(ex.id) && <span className="text-xs font-medium text-success">geloggt (Load = Dauer × 2)</span>}
+              </div>
+            )}
+
+            {!ex.dropped && !isCardio && !isMobSession && (
               <ul className="mt-3 space-y-2">
                 {Array.from({ length: ex.sets }, (_, i) => i + 1).map((setIndex) => {
                   const key = `${ex.id}#${setIndex}`;
@@ -526,26 +656,28 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                   return (
                     <li
                       key={key}
-                      className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border px-2 py-2 transition-colors ${
+                      className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-btn border px-2 py-2 transition-colors ${
                         isDone ? 'border-success bg-success/15' : 'border-base-300 bg-base-200'
                       }`}
                     >
-                      <button
-                        className={`btn btn-circle btn-sm ${isDone ? 'btn-success' : 'btn-outline'}`}
+                      <Btn
+                        circle
+                        size="sm"
+                        variant={isDone ? 'success' : 'outline'}
                         aria-pressed={isDone}
                         aria-label={`Satz ${setIndex} abhaken`}
                         onClick={() => void toggleSet(ex, setIndex, !isDone)}
                       >
                         {isDone ? <IconCheck size={16} /> : <span className="text-xs">{setIndex}</span>}
-                      </button>
+                      </Btn>
                       <label className="flex items-center gap-1 text-xs">
                         kg
-                        <input
+                        <Input3d
                           type="number"
                           inputMode="decimal"
                           step="0.5"
                           min={0}
-                          className="input input-sm field-3d w-16 min-w-0 no-spinner"
+                          className="input-sm w-16 min-w-0 no-spinner"
                           value={input.weight}
                           disabled={isDone}
                           onChange={(e) => setInput(ex.id, setIndex, { weight: e.target.value })}
@@ -553,12 +685,12 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                       </label>
                       <label className="flex items-center gap-1 text-xs">
                         {timed ? 'Sek' : 'Wdh'}
-                        <input
+                        <Input3d
                           type="number"
                           inputMode="numeric"
                           min={0}
                           step={timed ? 5 : 1}
-                          className="input input-sm field-3d w-14 min-w-0 no-spinner"
+                          className="input-sm w-14 min-w-0 no-spinner"
                           value={input.reps}
                           disabled={isDone}
                           onChange={(e) => setInput(ex.id, setIndex, { reps: e.target.value })}
@@ -567,13 +699,13 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                       {!timed && (
                         <label className="flex items-center gap-1 text-xs">
                           RIR
-                          <input
+                          <Input3d
                             type="number"
                             inputMode="numeric"
                             min={0}
                             max={5}
                             step={1}
-                            className="input input-sm field-3d w-12 min-w-0 no-spinner"
+                            className="input-sm w-12 min-w-0 no-spinner"
                             value={input.rir}
                             disabled={isDone}
                             onChange={(e) => setInput(ex.id, setIndex, { rir: e.target.value })}
@@ -585,28 +717,37 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
                 })}
               </ul>
             )}
-          </section>
+          </Card>
         );
       })}
 
+      {/* V2a: beliebige Übung ad hoc zu diesem Trainingstag hinzufügen */}
+      {isTrainingDay && (
+        <Card compact className="border-dashed border-primary/40">
+          <Btn variant="outline" size="sm" className="w-full" onClick={() => void openAddPicker()}>
+            ＋ Übung zu diesem Training hinzufügen…
+          </Btn>
+        </Card>
+      )}
+
       {/* Aus dem Training entfernte Übungen — ↺ holt sie zurück */}
       {isTrainingDay && drops.length > 0 && (
-        <section className="card border border-dashed border-base-300 bg-base-100 p-3">
+        <Card compact className="border-dashed border-base-300">
           <p className="text-xs text-base-content/50">Entfernt ({drops.length}):</p>
           <ul className="mt-1 space-y-1">
             {drops.map((d) => (
               <li key={d.exercise_id} className="flex items-center justify-between text-sm opacity-70">
                 <span className="line-through">{d.name}</span>
-                <button className="btn btn-ghost btn-xs" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
+                <Btn variant="ghost" size="xs" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
                   ↺
-                </button>
+                </Btn>
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       )}
 
-      {/* Übungswechsel als Bottom-Sheet (Suche + Filter, Auswahl sofort übernommen) */}
+      {/* Übungswechsel als Bottom-Sheet (Suche + Filter, Auswahl sofort übernommen; V2a: eigene Übung anlegen) */}
       {swapFor && (
         <ExercisePicker
           title="Alternativübung wählen"
@@ -614,16 +755,31 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
           loading={altsLoading}
           onSelect={(a) => void doSwap(swapFor, a.id)}
           onClose={() => setSwapFor(null)}
+          allowCreate
+          onCreated={(ex) => void doSwap(swapFor, ex.id)}
+        />
+      )}
+
+      {/* V2a: Ad-hoc-Übung hinzufügen als Bottom-Sheet (alle Übungen + eigene anlegen) */}
+      {addPickerOpen && (
+        <ExercisePicker
+          title="Übung zu diesem Training hinzufügen"
+          items={allExercises}
+          loading={addLoading}
+          onSelect={(a) => void doAdd(a.id)}
+          onClose={() => setAddPickerOpen(false)}
+          allowCreate
+          onCreated={(ex) => void doAdd(ex.id)}
         />
       )}
 
       {/* Pausen-Timer — startet automatisch nach jedem abgehakten Satz */}
       {rest > 0 && (
-        <div className="fixed inset-x-3 bottom-32 z-10 flex items-center justify-between gap-3 rounded-2xl border border-primary/60 bg-base-100 px-4 py-3 shadow-card">
+        <div className="fixed inset-x-3 bottom-32 z-10 flex items-center justify-between gap-3 rounded-box border border-primary/60 bg-base-100 px-4 py-3 shadow-card">
           <span className="font-mono text-sm">Pause {restLabel}</span>
-          <button className="btn btn-primary btn-sm rounded-full" onClick={() => setRest(0)}>
+          <Btn variant="primary" size="sm" onClick={() => setRest(0)}>
             Überspringen
-          </button>
+          </Btn>
         </div>
       )}
     </div>

@@ -10,6 +10,7 @@ import {
   bodyAverages,
   dailyLoads,
   doubleProgression,
+  effectiveDauerMin,
   ensureUserParams,
   hfZonesForUser,
   mondayOfISO,
@@ -77,6 +78,17 @@ function dropsFor(db: ReturnType<typeof getDb>, userId: number, date: string): D
     .all(userId, date) as unknown as DropRow[];
 }
 
+/** V2a: ad-hoc zum Tag hinzugefügte Übungen (workout_adds). */
+function addsFor(db: ReturnType<typeof getDb>, userId: number, date: string): DropRow[] {
+  return db
+    .prepare(
+      `SELECT a.date, a.exercise_id, e.name FROM workout_adds a
+       JOIN exercises e ON e.id = a.exercise_id
+       WHERE a.user_id = ? AND a.date = ? ORDER BY a.created_at`,
+    )
+    .all(userId, date) as unknown as DropRow[];
+}
+
 function swapsFor(db: ReturnType<typeof getDb>, userId: number, date: string): SwapRow[] {
   return db
     .prepare(
@@ -131,6 +143,18 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
       }
       posOffset += planRows.length;
     }
+    // V2a: ad-hoc hinzugefügte Übungen des Datums (workout_adds) ans Ende des Tages anhängen
+    const addRows = db
+      .prepare(
+        `SELECT e.*, a.created_at AS added_at FROM workout_adds a
+         JOIN exercises e ON e.id = a.exercise_id
+         WHERE a.user_id = ? AND a.date = ? ORDER BY a.created_at`,
+      )
+      .all(userId, date) as Record<string, unknown>[];
+    for (const r of addRows) {
+      if (sel.length > 0 && !sel.includes(String(r.equipment))) continue;
+      exercises.push({ ...r, position: posOffset++ });
+    }
     label = labels.join(' + ');
   }
   if (!isTrainingDay) {
@@ -152,6 +176,7 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
   // Liste, bekommt nur der vorhandene Eintrag das Badge — nie ein Duplikat
   const swaps = swapsFor(db, userId, date);
   const drops = dropsFor(db, userId, date);
+  const adds = addsFor(db, userId, date);
   const droppedIds = new Set(drops.map((d) => d.exercise_id));
   // weggetauscht (Swap) ODER entfernt (Drop) — Drops gewinnen auch über Swap-Ziele
   const presentIds = new Set(exercises.map((e) => String(e.id)));
@@ -222,14 +247,30 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
   // gesperrte Übungen fallen raus, solange eine Sperre aktiv ist, Volumen halbieren.
   const weekStart = mondayOfISO(date);
   const pw = db
-    .prepare('SELECT phase, volume_factor FROM plan_weeks WHERE user_id = ? AND week_start = ?')
-    .get(userId, weekStart) as { phase: string; volume_factor: number } | undefined;
+    .prepare('SELECT phase, volume_factor, decision FROM plan_weeks WHERE user_id = ? AND week_start = ?')
+    .get(userId, weekStart) as { phase: string; volume_factor: number; decision: string } | undefined;
   const weekVolumeFactor = Number(pw?.volume_factor ?? 1);
+  let weekDecision: Record<string, unknown> | null = null;
+  try {
+    weekDecision = pw?.decision ? (JSON.parse(pw.decision) as Record<string, unknown>) : null;
+  } catch {
+    weekDecision = null;
+  }
   const lockRows = db.prepare('SELECT exercise_id FROM exercise_locks WHERE user_id = ?').all(userId) as { exercise_id: string }[];
   const guarded = applyPainGuard(
     ordered.map((e) => ({ ...e, sets: Math.max(1, Math.round(Number(e.default_sets ?? 3) * weekVolumeFactor)) })),
     lockRows.map((l) => l.exercise_id),
   );
+  // V2: effektive Dauer der Cardio-/Mobility-Einheiten aus der Wochen-Entscheidung —
+  // Deload skaliert Cardio-Dauer × 0,8 (Kraft siehe sets oben), Mobility bleibt konstant
+  // (außer Kater-Ø > 2 -> 10 min); +5 min alle 2 Wochen bei ACWR < 1,0 (dauerBonusMin)
+  for (const item of guarded.items as (Record<string, unknown> & { dauer_min?: number | null; kategorie?: string })[]) {
+    const kat = String(item.kategorie ?? 'kraft');
+    const dauer = Number(item.dauer_min ?? 0);
+    if (dauer > 0 && (kat === 'cardio' || kat === 'mobility')) {
+      item.dauer_min = effectiveDauerMin(dauer, kat, weekDecision);
+    }
+  }
   return {
     date,
     label,
@@ -237,6 +278,7 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
     exercises: guarded.items,
     swaps,
     drops,
+    adds, // V2a: ad-hoc hinzugefügte Übungen des Tages
     phase: pw?.phase ?? 'aufbau',
     volumeFactor: weekVolumeFactor * guarded.volumeFactor,
     lockedIds: guarded.lockedIds,
@@ -448,6 +490,39 @@ workoutsRouter.post('/drops', (req, res) => {
     `INSERT OR IGNORE INTO workout_drops (user_id, date, exercise_id, created_at) VALUES (?, ?, ?, datetime('now'))`,
   ).run(req.userId as number, date, exercise);
   res.status(201).json({ drops: dropsFor(db, req.userId as number, date) });
+});
+
+// --- V2a: Übung ad hoc zu einem Trainingstag hinzufügen / wieder entfernen ---
+
+workoutsRouter.post('/adds', (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const date = typeof b.date === 'string' && DATE_RE.test(b.date) ? b.date : todayISO();
+  const exercise = String(b.exercise ?? '');
+  if (!exercise) {
+    res.status(400).json({ error: 'exercise fehlt' });
+    return;
+  }
+  const db = getDb();
+  if (!db.prepare('SELECT id FROM exercises WHERE id = ?').get(exercise)) {
+    res.status(400).json({ error: 'Unbekannte exercise_id' });
+    return;
+  }
+  db.prepare(
+    `INSERT OR IGNORE INTO workout_adds (user_id, date, exercise_id, created_at) VALUES (?, ?, ?, datetime('now'))`,
+  ).run(req.userId as number, date, exercise);
+  res.status(201).json(dayPlan(db, req.userId as number, date));
+});
+
+workoutsRouter.delete('/adds/:date/:exercise', (req, res) => {
+  const { date, exercise } = req.params;
+  if (!DATE_RE.test(date ?? '')) {
+    res.status(400).json({ error: 'ungültiges Datum' });
+    return;
+  }
+  getDb()
+    .prepare('DELETE FROM workout_adds WHERE user_id = ? AND date = ? AND exercise_id = ?')
+    .run(req.userId as number, date, exercise);
+  res.json(dayPlan(getDb(), req.userId as number, date as string));
 });
 
 workoutsRouter.delete('/drops/:date/:exercise', (req, res) => {

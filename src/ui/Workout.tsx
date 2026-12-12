@@ -1,24 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, todayISO, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
+import { api, todayISO, type AdaptationStatus, type Gamification, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
 import { CFG } from '../../shared/config';
 import { adjustWorkout } from '../../shared/algorithm.js';
 import { UpcomingPlan } from './UpcomingPlan';
 import { WeekStrip } from './WeekStrip';
 import { WorkoutSession } from './WorkoutSession';
+import { CardioPanel } from './CardioPanel';
+import { MobilityPanel } from './MobilityPanel';
+import { Card, Btn, Btn3d, Input3d, Select3d } from './components';
 
 /**
- * Workout — Übersichtsseite.
+ * Workout — Übersichtsseite mit Tabs Kraft | Cardio | Mobility | Fortschritt (Spec V2 §5).
  *
- * - WeekStrip: Wochenplan (Mo–So) mit einem Punkt pro Trainingstag; heute klickbar
- *   → startet die Session.
- * - "Heute"-Karte: das tagesaktuelle Training — Klick darauf öffnet die eigene
- *   Session-Seite (WorkoutSession), auf der das Training Übung für Übung abgearbeitet
- *   wird und jeder geloggte Satz (kg/Wdh/RIR) in die DB fürs Lernen wandert.
- * - UpcomingPlan: Vorschau der kommenden Woche — Trainingstage verschieben, Übungen
- *   schon im Voraus tauschen/entfernen.
- * - Check-in (Zeit/Energie/Muskelkater) sitzt in der Session, dort wirkt er sich live
- *   auf die Übungen aus.
+ * - Kraft: WeekStrip (Mo–So) mit einem Punkt pro Trainingstag; heute klickbar → startet
+ *   die Session (WorkoutSession, Satz-Logging kg/Wdh/RIR + Cardio/Mobility inline).
+ *   "Heute"-Karte, UpcomingPlan (Vorschau kommende Woche), Verpasst/Ruhetag.
+ * - Cardio / Mobility (V2a): geplante Einheit heute + manuelles Logging
+ *   (Cardio: Dauer + Ø HF + Gefühl; Mobility: Dauer + Kater 0–3) + Verlauf.
+ * - Fortschritt: Wochen-Statistik, Belastungssteuerung (ACWR/Phase) + Gamification.
+ * - Check-in (Zeit/Energie/Muskelkater) sitzt in der Session, dort wirkt er sich live aus.
  */
+
+type SubTab = 'kraft' | 'cardio' | 'mobility' | 'fortschritt';
+const SUB_TABS: { id: SubTab; label: string }[] = [
+  { id: 'kraft', label: 'Kraft' },
+  { id: 'cardio', label: 'Cardio' },
+  { id: 'mobility', label: 'Mobility' },
+  { id: 'fortschritt', label: 'Fortschritt' },
+];
 
 export function Workout() {
   const [schedule, setSchedule] = useState<ScheduleInfo | null>(null);
@@ -31,6 +40,10 @@ export function Workout() {
   const [openDate, setOpenDate] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState('');
   const [pullFrom, setPullFrom] = useState('');
+  // V2 §5: Tabs Kraft | Cardio | Mobility | Fortschritt
+  const [sub, setSub] = useState<SubTab>('kraft');
+  const [status, setStatus] = useState<AdaptationStatus | null>(null);
+  const [gam, setGam] = useState<Gamification | null>(null);
 
   const loadOverview = () => {
     api.getSchedule().then(setSchedule).catch(console.error);
@@ -56,6 +69,13 @@ export function Workout() {
   useEffect(() => {
     loadOverview();
   }, []);
+
+  // Fortschritt-Tab: Adaptations-Status + Gamification nachladen (V2 §5)
+  useEffect(() => {
+    if (sub !== 'fortschritt') return;
+    api.getAdaptationStatus().then(setStatus).catch(console.error);
+    api.getGamification().then(setGam).catch(console.error);
+  }, [sub]);
 
   // Deload-Woche erkennen (erster Log = Planstart, Zyklus aus CFG.MESO)
   const isDeload = useMemo(() => {
@@ -195,11 +215,159 @@ export function Workout() {
 
   return (
     <div className="space-y-4">
-      <header>
-        <p className="eyebrow">Trainingsplan</p>
-        <h1 className="text-2xl font-bold">Individuell auf dich abgestimmt</h1>
-      </header>
+      {sub === 'kraft' && (
+        <header>
+          <p className="eyebrow">Trainingsplan</p>
+          <h1 className="text-2xl font-bold">Individuell auf dich abgestimmt</h1>
+        </header>
+      )}
 
+      {/* V2 §5: Tabs Kraft | Cardio | Mobility | Fortschritt (Segmented Control) */}
+      <div className="grid grid-cols-4 gap-1 rounded-full border border-base-300 bg-base-100 p-1 shadow-card" role="tablist" aria-label="Trainings-Tabs">
+        {SUB_TABS.map((t) => (
+          <Btn
+            key={t.id}
+            size="sm"
+            className="rounded-full"
+            variant={sub === t.id ? 'primary' : 'ghost'}
+            role="tab"
+            aria-selected={sub === t.id}
+            onClick={() => setSub(t.id)}
+          >
+            {t.label}
+          </Btn>
+        ))}
+      </div>
+
+      {sub === 'cardio' && <CardioPanel />}
+      {sub === 'mobility' && <MobilityPanel />}
+
+      {sub === 'fortschritt' && (
+        <>
+          {/* Wochen-Fortschritt (Mo–So): geplant vs. erledigt, Sätze, Volumen */}
+          {weekStats && (
+            <Card compact>
+              <h2 className="font-semibold">Dein Fortschritt</h2>
+              <div className="mt-2 flex items-center justify-between text-sm">
+                <span className="text-base-content/70">Diese Woche</span>
+                <strong className="font-mono">
+                  {weekStats.done} / {weekStats.planned} Trainings
+                </strong>
+              </div>
+              <progress
+                className="progress progress-primary mt-1 w-full"
+                value={weekStats.done}
+                max={Math.max(1, weekStats.planned)}
+                aria-label="Fortschritt diese Woche"
+              />
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <p className="font-mono text-lg font-bold">{weekStats.sets}</p>
+                  <p className="text-xs text-base-content/50">Sätze diese Woche</p>
+                </div>
+                <div>
+                  <p className="font-mono text-lg font-bold">
+                    {weekStats.volumeKg >= 1000 ? `${(weekStats.volumeKg / 1000).toFixed(1)} t` : `${Math.round(weekStats.volumeKg)} kg`}
+                  </p>
+                  <p className="text-xs text-base-content/50">bewegt (Σ kg × Wdh)</p>
+                </div>
+                <div>
+                  <p className="font-mono text-lg font-bold">{weekStats.total}</p>
+                  <p className="text-xs text-base-content/50">Trainings gesamt</p>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* Belastungssteuerung: ACWR, Woche/Phase, Cardio/Mobility 7d */}
+          {status && (
+            <Card compact className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Belastung</h2>
+                <span
+                  className={`badge badge-soft ${
+                    status.acwr == null
+                      ? ''
+                      : status.acwr > status.params.acwr_hoch
+                        ? 'badge-warning'
+                        : status.acwr < CFG.ADAPTATION.sweetSpot[0]
+                          ? 'badge-info'
+                          : 'badge-success'
+                  }`}
+                >
+                  {status.acwr == null ? 'ACWR —' : `ACWR ${status.acwr.toFixed(2)}`}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-btn bg-base-200/60 p-2">
+                  <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Woche</p>
+                  <p className="font-mono text-sm font-bold">
+                    {status.woche} · <span className={status.preview.phase === 'deload' ? 'text-warning' : 'text-success'}>{status.preview.phase}</span>
+                  </p>
+                </div>
+                <div className="rounded-btn bg-base-200/60 p-2">
+                  <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Akut (7d)</p>
+                  <p className="font-mono text-sm font-bold">{Math.round(status.acute)}</p>
+                </div>
+                <div className="rounded-btn bg-base-200/60 p-2">
+                  <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Chronisch</p>
+                  <p className="font-mono text-sm font-bold">{Math.round(status.chronic)}</p>
+                </div>
+              </div>
+              {(status.cardio7d.sessions > 0 || status.mobility7d.sessions > 0) && (
+                <p className="text-xs text-base-content/60">
+                  7 Tage — Cardio: {status.cardio7d.sessions} Sessions · {Math.round(status.cardio7d.trimp)} TRIMP · Mobility:{' '}
+                  {status.mobility7d.sessions} Sessions · {status.mobility7d.min} min
+                </p>
+              )}
+              {status.preview.reasons.length > 0 && !status.currentWeek && (
+                <p className="text-xs text-base-content/60">Vorschau Wochen-Update: {status.preview.reasons.join(' · ')}</p>
+              )}
+            </Card>
+          )}
+
+          {/* Gamification: Level + Badges */}
+          {gam && (
+            <Card compact className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Level &amp; Erfolge</h2>
+                <span className="badge badge-soft badge-primary font-mono">Level {gam.level}</span>
+              </div>
+              <div>
+                <div className="flex justify-between text-xs text-base-content/60">
+                  <span>
+                    {gam.xp} XP · {gam.stats.totalDates} Trainings · {gam.stats.totalSets} Sätze · Serie {gam.stats.streak}
+                  </span>
+                  <span className="font-mono">nächstes Level bei {gam.nextLevelXp} XP</span>
+                </div>
+                <progress
+                  className="progress progress-primary mt-1 w-full"
+                  value={gam.xp - gam.levelBaseXp}
+                  max={gam.nextLevelXp - gam.levelBaseXp}
+                  aria-label="XP-Fortschritt"
+                />
+              </div>
+              <ul className="grid grid-cols-2 gap-2">
+                {gam.badges.map((b) => (
+                  <li
+                    key={b.id}
+                    className={`rounded-btn border p-2 ${b.earned ? 'border-primary/50 bg-primary/10' : 'border-base-300 opacity-60'}`}
+                    title={b.desc}
+                  >
+                    <p className="text-xs font-semibold">{b.label}</p>
+                    <p className="text-xs text-base-content/50">
+                      {b.progress[0]}/{b.progress[1]} {b.earned ? '· verdient' : ''}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </>
+      )}
+
+      {sub === 'kraft' && (
+        <>
       {/* Chips wie in MCI: Deload / Ort */}
       <div className="flex flex-wrap gap-2">
         {isDeload && <span className="badge bg-transparent border border-success text-success font-semibold">Deload</span>}
@@ -217,44 +385,9 @@ export function Workout() {
         />
       )}
 
-      {/* Trainingsprogress diese Woche (Motivation) */}
-      {weekStats && (
-        <section className="card border border-base-300 bg-base-100 p-4 shadow-card">
-          <h2 className="font-semibold">Dein Fortschritt</h2>
-          <div className="mt-2 flex items-center justify-between text-sm">
-            <span className="text-base-content/70">Diese Woche</span>
-            <strong className="font-mono">
-              {weekStats.done} / {weekStats.planned} Trainings
-            </strong>
-          </div>
-          <progress
-            className="progress progress-primary mt-1 w-full"
-            value={weekStats.done}
-            max={Math.max(1, weekStats.planned)}
-            aria-label="Fortschritt diese Woche"
-          />
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div>
-              <p className="font-mono text-lg font-bold">{weekStats.sets}</p>
-              <p className="text-[11px] text-base-content/50">Sätze diese Woche</p>
-            </div>
-            <div>
-              <p className="font-mono text-lg font-bold">
-                {weekStats.volumeKg >= 1000 ? `${(weekStats.volumeKg / 1000).toFixed(1)} t` : `${Math.round(weekStats.volumeKg)} kg`}
-              </p>
-              <p className="text-[11px] text-base-content/50">bewegt (Σ kg × Wdh)</p>
-            </div>
-            <div>
-              <p className="font-mono text-lg font-bold">{weekStats.total}</p>
-              <p className="text-[11px] text-base-content/50">Trainings gesamt</p>
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* Heutiges Training starten → eigene Session-Seite */}
       {schedule && isTrainingToday && todayPlan && (
-        <section className="card border border-primary/40 bg-base-100 p-4 shadow-card">
+        <Card compact className="border-primary/40">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow">Heute</p>
@@ -266,31 +399,33 @@ export function Workout() {
                 {todayPlan.exercises.length} Übungen · Zeit, Energie und Muskelkater gibst du in der Session an
               </p>
             </div>
-            <button className="btn btn-3d btn-primary shrink-0" onClick={() => setSessionDate(todayISO())}>
+            <Btn3d className="shrink-0" onClick={() => setSessionDate(todayISO())}>
               {todayDone ? 'Training ansehen →' : 'Training starten →'}
-            </button>
+            </Btn3d>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <input type="date" className="input field-3d flex-1 text-sm" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Training auf anderes Datum verschieben" />
-            <button className="btn btn-outline btn-sm" disabled={!moveTo} onClick={() => void doMove(todayISO(), moveTo).then(() => setMoveTo(''))}>
+            <Input3d type="date" className="flex-1 text-sm" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Training auf anderes Datum verschieben" />
+            <Btn variant="outline" size="sm" disabled={!moveTo} onClick={() => void doMove(todayISO(), moveTo).then(() => setMoveTo(''))}>
               Verschieben
-            </button>
+            </Btn>
             {!todayDone && (
-              <button
-                className="btn btn-ghost btn-sm text-warning"
+              <Btn
+                variant="ghost"
+                size="sm"
+                className="text-warning"
                 title="Heute nicht geschafft — Training wird zusätzlich auf morgen gelegt (falls dort schon Training: zusammengelegt)"
                 onClick={() => void doMissed(todayISO())}
               >
                 Nicht geschafft → morgen
-              </button>
+              </Btn>
             )}
           </div>
-        </section>
+        </Card>
       )}
 
       {/* Verpasste Trainingstage — nicht verlieren, sondern auf den Folgetag legen */}
       {missedCandidates.length > 0 && (
-        <section className="card border border-warning/40 bg-base-100 p-4 shadow-card">
+        <Card compact className="border-warning/40">
           <h2 className="font-semibold">Verpasst?</h2>
           <p className="text-xs text-base-content/60">
             Tag als „nicht geschafft" markieren — das Training landet zusätzlich am nächsten Tag (bei dort schon geplantem
@@ -302,32 +437,32 @@ export function Workout() {
                 <span>
                   {m.date} · {m.label}
                 </span>
-                <button className="btn btn-outline btn-xs" onClick={() => void doMissed(m.date)}>
+                <Btn variant="outline" size="xs" onClick={() => void doMissed(m.date)}>
                   Nicht geschafft →
-                </button>
+                </Btn>
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       )}
 
       {/* Ruhetag — Training hierher holen */}
       {schedule && !isTrainingToday && (
-        <section className="card border border-base-300 bg-base-100 p-4 shadow-card space-y-2">
+        <Card compact className="space-y-2">
           <h2 className="font-semibold">Heute ist Ruhetag</h2>
           <p className="text-sm text-base-content/60">Du hast heute keinen Trainingstag geplant.</p>
           <div className="flex gap-2">
-            <select className="select field-3d flex-1 text-sm" value={pullFrom} onChange={(e) => setPullFrom(e.target.value)} aria-label="Training von anderem Tag wählen">
+            <Select3d className="flex-1 text-sm" value={pullFrom} onChange={(e) => setPullFrom(e.target.value)} aria-label="Training von anderem Tag wählen">
               <option value="">Training hierher holen…</option>
               {upcoming.filter((u) => u.date !== todayISO()).map((u) => (
                 <option key={u.date} value={u.date}>{u.date} ({u.label})</option>
               ))}
-            </select>
-            <button className="btn btn-primary btn-sm" disabled={!pullFrom} onClick={() => void doMove(pullFrom, todayISO()).then(() => setPullFrom(''))}>
+            </Select3d>
+            <Btn variant="primary" size="sm" disabled={!pullFrom} onClick={() => void doMove(pullFrom, todayISO()).then(() => setPullFrom(''))}>
               Holen
-            </button>
+            </Btn>
           </div>
-        </section>
+        </Card>
       )}
 
       {/* Vorschau der kommenden Trainings — Woche vorplanen */}
@@ -339,6 +474,8 @@ export function Workout() {
           onOpenDate={setOpenDate}
           onMoved={() => api.getSchedule().then(setSchedule).catch(console.error)}
         />
+      )}
+        </>
       )}
     </div>
   );

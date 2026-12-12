@@ -11,6 +11,7 @@ import {
   learnMuscleRates,
   learnUserParams,
   mergeWatchMetric,
+  mobilityLoad,
   muscleGroupAttainment,
   mondayOfISO,
   progressionGuards,
@@ -48,7 +49,17 @@ import { todayISO } from './weight.ts';
  *                                               pro Feld (mergeWatchMetric). Cardio -> cardio_logs
  *                                               (TRIMP fließt in dailyLoads/ACWR ein).
  * GET    /api/recovery/cardio                 — Cardio-Sessions des Users
+ * POST   /api/recovery/cardio                 — manuelle Session { dauer_min, hf_avg?, gefuehl? 1–5 } (V2a: +Gefühl)
  * DELETE /api/recovery/cardio/:id             — Cardio-Session löschen
+ *
+ * V2a (Cardio + Mobility, Spec V2 §1–4):
+ * GET    /api/recovery/mobility               — Mobility-Sessions des Users
+ * POST   /api/recovery/mobility               — { dauer_min, exercise_id?, kater? 0–3 } — Kater wird als
+ *                                               body_metrics.muskelkater des Tages gespiegelt
+ * DELETE /api/recovery/mobility/:id           — Mobility-Session löschen
+ * Wochen-Update: decision enthält kraftFactor / cardioDauerFactor / mobilityDauerMin /
+ * dauerProgressionMin + akkumulierten dauerBonusMin (wird in dayPlan auf dauer_min gerechnet);
+ * dailyLoads zählt Mobility (dauer_min × 2) zum Tages-Load (ACWR).
  */
 
 export const recoveryRouter = Router();
@@ -91,8 +102,9 @@ function adaptationInput(db: ReturnType<typeof getDb>, userId: number, today: st
   const from7 = shiftDateISO(today, -6);
 
   const hf = hfZonesForUser(db, userId); // hf_max = 220 − Alter aus dem Profil
-  const daily = dailyLoads(db, userId, 28, today, hf); // chronologisch, Resttage 0, inkl. Cardio-TRIMP (V2)
+  const daily = dailyLoads(db, userId, 28, today, hf); // chronologisch, Resttage 0, inkl. Cardio-TRIMP + Mobility (V2)
   const cardio7d = cardioSummary(db, userId, shiftDateISO(today, -6), today, hf);
+  const mobility7d = mobilitySummary(db, userId, shiftDateISO(today, -6), today);
   const { acute, chronic, acwr } = acwrFromDailyLoads(daily);
   const rpeAvg = rpeAvgFromLogs(db, userId, from7, today);
   const avgs = bodyAverages(db, userId, from7, today);
@@ -145,6 +157,7 @@ function adaptationInput(db: ReturnType<typeof getDb>, userId: number, today: st
     guard,
     hf,
     cardio7d,
+    mobility7d,
   };
 }
 
@@ -155,6 +168,15 @@ function cardioSummary(db: ReturnType<typeof getDb>, userId: number, fromISO: st
     .all(userId, fromISO, toISO) as { dauer_min: number; hf_avg: number | null }[];
   const trimp = rows.reduce((s, c) => s + trimpLoad(Number(c.dauer_min), c.hf_avg != null ? Number(c.hf_avg) : null, hf.rest, hf.max), 0);
   return { sessions: rows.length, trimp };
+}
+
+/** Mobility-Summary eines Zeitraums (V2a): Sessions, Minuten, Load (dauer_min × 2). */
+function mobilitySummary(db: ReturnType<typeof getDb>, userId: number, fromISO: string, toISO: string) {
+  const rows = db
+    .prepare('SELECT dauer_min FROM mobility_logs WHERE user_id = ? AND date >= ? AND date <= ?')
+    .all(userId, fromISO, toISO) as { dauer_min: number }[];
+  const min = rows.reduce((s, m) => s + Number(m.dauer_min), 0);
+  return { sessions: rows.length, min: Math.round(min), load: Math.round(mobilityLoad(min) * 10) / 10 };
 }
 
 // --- body_metrics ---
@@ -275,6 +297,7 @@ recoveryRouter.get('/status', (req, res, next) => {
       | undefined;
     res.json({
       cardio7d: input.cardio7d, // V2: Cardio-TRIMP 7d (kommt über dailyLoads in den ACWR)
+      mobility7d: input.mobility7d, // V2a: Mobility 7d (Minuten + Load dauer_min × 2)
       hf: input.hf,
       today,
       weekStart: input.weekStart,
@@ -331,7 +354,19 @@ recoveryRouter.post('/week-update', (req, res, next) => {
         wochenAlt: input.wochenAlt,
       }),
       zieleErreicht: input.lastWeekZielErreicht, // V3: Lern-Historie (learnUserParams) zählt Erfolge
+      dauerBonusMin: 0, // V2: akkumulierter Dauer-Bonus (Cardio/Mobility +5 min alle 2 Wochen bei ACWR < 1,0)
     };
+    // V2: dauerBonusMin über die Wochen akkumulieren (Basis: dauerProgressionMin dieser Woche)
+    const prevWeekRow = db
+      .prepare('SELECT decision FROM plan_weeks WHERE user_id = ? AND week_start = ?')
+      .get(userId, shiftDateISO(input.weekStart, -7)) as { decision: string } | undefined;
+    let prevBonus = 0;
+    try {
+      prevBonus = Math.max(0, Number(JSON.parse(prevWeekRow?.decision ?? '{}').dauerBonusMin ?? 0));
+    } catch {
+      prevBonus = 0;
+    }
+    decision.dauerBonusMin = Math.min(prevBonus + decision.dauerProgressionMin, CFG.ADAPTATION.dauerBonusMax);
 
     db.prepare(
       `INSERT INTO plan_weeks (user_id, week_start, woche, phase, volume_factor, acwr, reasons, decision, status)
@@ -570,13 +605,15 @@ recoveryRouter.delete('/cardio/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// Manuelle Cardio-Session (Fallback, quelle 'app') — z. B. geplante Cardio-Einheit aus dem Plan
+// Manuelle Cardio-Session (Fallback, quelle 'app') — z. B. geplante Cardio-Einheit aus dem Plan.
+// V2a-Logging: dauer_min + hf_avg + gefuehl (Gefühl 1–5, optional)
 recoveryRouter.post('/cardio', (req, res, next) => {
   try {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const date = typeof b.date === 'string' && DATE_RE.test(b.date) ? b.date : todayISO();
     const dauer = Number(b.dauer_min);
     const hfAvg = numOrNull(b.hf_avg);
+    const gefuehl = numOrNull(b.gefuehl);
     if (!Number.isFinite(dauer) || dauer <= 0 || dauer > 600) {
       res.status(400).json({ error: 'dauer_min muss > 0 und <= 600 sein' });
       return;
@@ -585,15 +622,89 @@ recoveryRouter.post('/cardio', (req, res, next) => {
       res.status(400).json({ error: 'hf_avg muss 30–220 sein' });
       return;
     }
+    if (gefuehl != null && (!Number.isInteger(gefuehl) || gefuehl < 1 || gefuehl > 5)) {
+      res.status(400).json({ error: 'gefuehl muss eine ganze Zahl 1–5 sein' });
+      return;
+    }
     const db = getDb();
     const info = db
-      .prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (?, ?, ?, ?, 'app')")
-      .run(req.userId as number, date, dauer, hfAvg);
+      .prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, gefuehl, quelle) VALUES (?, ?, ?, ?, ?, 'app')")
+      .run(req.userId as number, date, dauer, hfAvg, gefuehl);
     const row = db.prepare('SELECT * FROM cardio_logs WHERE id = ?').get(Number(info.lastInsertRowid));
     res.status(201).json({ entry: row });
   } catch (err) {
     next(err);
   }
+});
+
+// --- V2a: Mobility-Sessions (manuelles Logging: Dauer + Kater 0–3, Spec V2 §4) ---
+
+recoveryRouter.get('/mobility', (req, res) => {
+  const rows = getDb()
+    .prepare(
+      `SELECT m.*, e.name AS exercise_name FROM mobility_logs m
+       LEFT JOIN exercises e ON e.id = m.exercise_id
+       WHERE m.user_id = ? ORDER BY m.date DESC, m.id DESC LIMIT 200`,
+    )
+    .all(req.userId as number);
+  res.json({ entries: rows });
+});
+
+recoveryRouter.post('/mobility', (req, res, next) => {
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const date = typeof b.date === 'string' && DATE_RE.test(b.date) ? b.date : todayISO();
+    const dauer = Number(b.dauer_min);
+    const kater = numOrNull(b.kater);
+    const exerciseId = b.exercise_id != null && String(b.exercise_id) !== '' ? String(b.exercise_id) : null;
+    if (!Number.isFinite(dauer) || dauer <= 0 || dauer > 600) {
+      res.status(400).json({ error: 'dauer_min muss > 0 und <= 600 sein' });
+      return;
+    }
+    if (kater != null && (!Number.isInteger(kater) || kater < 0 || kater > 3)) {
+      res.status(400).json({ error: 'kater muss eine ganze Zahl 0–3 sein' });
+      return;
+    }
+    const db = getDb();
+    const userId = req.userId as number;
+    if (exerciseId && !db.prepare('SELECT id FROM exercises WHERE id = ?').get(exerciseId)) {
+      res.status(400).json({ error: 'Unbekannte exercise_id' });
+      return;
+    }
+    const info = db
+      .prepare("INSERT INTO mobility_logs (user_id, date, exercise_id, dauer_min, kater, quelle) VALUES (?, ?, ?, ?, ?, 'app')")
+      .run(userId, date, exerciseId, dauer, kater);
+    // Kater spiegeln: body_metrics.muskelkater des Tages (fließt in das Wochen-Update ein);
+    // ein reiner Watch-Eintrag (quelle 'watch') bleibt dabei unberührt
+    if (kater != null) {
+      db.prepare(
+        `INSERT INTO body_metrics (user_id, date, muskelkater, quelle) VALUES (?, ?, ?, 'app')
+         ON CONFLICT(user_id, date) DO UPDATE SET muskelkater = excluded.muskelkater,
+           quelle = CASE WHEN body_metrics.quelle = 'watch' THEN body_metrics.quelle ELSE excluded.quelle END,
+           created_at = datetime('now')`,
+      ).run(userId, date, kater);
+    }
+    const row = db.prepare('SELECT * FROM mobility_logs WHERE id = ?').get(Number(info.lastInsertRowid));
+    res.status(201).json({ entry: row });
+  } catch (err) {
+    next(err);
+  }
+});
+
+recoveryRouter.delete('/mobility/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    res.status(400).json({ error: 'ungültige id' });
+    return;
+  }
+  const info = getDb()
+    .prepare('DELETE FROM mobility_logs WHERE id = ? AND user_id = ?')
+    .run(id, req.userId as number);
+  if (Number(info.changes) === 0) {
+    res.status(404).json({ error: 'Eintrag nicht gefunden' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 // --- V3: Lern-Historie (user_params aus den letzten 4–8 Wochen, Spec §5.3) ---

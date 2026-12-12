@@ -14,6 +14,7 @@ import {
 import { estimateExerciseMinutes, epley1RM, LIFT_EXERCISE_IDS, percentileOf, trimpLoad } from '../../shared/algorithm.js';
 import { ProgressBar } from './ProgressBar';
 import { RecoveryPanel } from './RecoveryPanel';
+import { Card, Btn } from './components';
 import { IconFlame, IconUser, IconDumbbell } from './icons';
 
 const LIFT_LABELS: Record<string, string> = { Bench: 'Bankdrücken', Squat: 'Kniebeuge', Deadlift: 'Kreuzheben' };
@@ -213,14 +214,14 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
       </header>
 
       {/* Wochenkalender */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-3">
+      <Card compact>
         <div className="grid grid-cols-7 gap-1 text-center">
           {week.map((d) => (
             <div key={d.label} className="flex flex-col items-center gap-1">
-              <span className="text-[10px] uppercase text-base-content/50">{d.label}</span>
+              <span className="text-xs uppercase tracking-[0.14em] text-base-content/50">{d.label}</span>
               <span
                 className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
-                  d.isToday ? 'ring-2 ring-primary text-primary border border-primary' : 'text-base-content'
+                  d.isToday ? 'ring-2 ring-primary text-primary' : 'text-base-content'
                 }`}
               >
                 {d.num}
@@ -229,15 +230,15 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
             </div>
           ))}
         </div>
-      </section>
+      </Card>
 
       {/* Task-Liste (Daily Challenges) */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-2">
+      <Card compact>
         <ul className="divide-y divide-base-300">
           <li className="flex items-center gap-3 px-2 py-3">
             <span className="h-8 w-1 rounded-full bg-primary" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Training</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Training</p>
               <p className="truncate font-semibold">{todayWorkout.label}</p>
             </div>
             <span className="font-mono text-sm text-base-content/80">
@@ -248,7 +249,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           <li className="flex items-center gap-3 px-2 py-3">
             <span className="h-8 w-1 rounded-full bg-success" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Ernährung</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Ernährung</p>
               <p className="font-semibold">Kalorien</p>
             </div>
             <span className="font-mono text-sm text-base-content/80">
@@ -258,7 +259,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           <li className="flex items-center gap-3 px-2 py-3">
             <span className="h-8 w-1 rounded-full bg-secondary" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] uppercase tracking-wider text-base-content/50">Ernährung</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Ernährung</p>
               <p className="font-semibold">Protein</p>
             </div>
             <span className="font-mono text-sm text-base-content/80">
@@ -266,13 +267,13 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
             </span>
           </li>
         </ul>
-      </section>
+      </Card>
 
       {/* Workout-Karte */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-4">
+      <Card compact>
         <button className="flex w-full items-center justify-between" onClick={() => onNavigate('workout')}>
           <div className="text-left">
-            <p className="text-[10px] uppercase tracking-wider text-base-content/50">Krafttraining vom {todayISO()}</p>
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Krafttraining vom {todayISO()}</p>
             <h2 className="mt-0.5 text-lg font-bold">{todayWorkout.label}</h2>
             <p className="text-sm text-base-content/60">
               {isTrainingToday
@@ -282,17 +283,17 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           </div>
           <IconDumbbell size={20} />
         </button>
-        <button className="btn mt-3 w-full bg-white text-black hover:bg-white/90 border-0" onClick={() => onNavigate('workout')}>
+        <Btn variant="primary" className="mt-3 w-full" onClick={() => onNavigate('workout')}>
           {isTrainingToday ? 'Training anzeigen' : 'Training verschieben'}
-        </button>
-      </section>
+        </Btn>
+      </Card>
 
       {/* Check-in (Schlaf/Muskelkater) + Belastungssteuerung (ACWR, Wochen-Update) — Spec §5.2 */}
       <RecoveryPanel />
 
       {/* Mini-Charts */}
       <section className="grid grid-cols-2 gap-3">
-        <div className="card bg-base-100 border border-base-300 shadow-card p-3">
+        <Card compact>
           <p className="text-xs text-base-content/50">Maximalkraft</p>
           <p className="text-sm font-bold">{charts.e1rm.length > 0 ? `${charts.e1rm[charts.e1rm.length - 1]} kg` : '—'}</p>
           <Sparkline data={charts.e1rm} />
@@ -310,21 +311,21 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
             </ul>
           )}
           {liftLevels.some((l) => l.pct != null) && (
-            <p className="mt-1 text-[10px] leading-tight text-base-content/40">
+            <p className="mt-1 text-xs leading-tight text-base-content/40">
               P = Perzentil im OpenPowerlifting-Vergleich (raw, gleiche Gewichtsklasse)
             </p>
           )}
-        </div>
-        <div className="card bg-base-100 border border-base-300 shadow-card p-3">
+        </Card>
+        <Card compact>
           <p className="text-xs text-base-content/50">Volumen</p>
           <p className="text-sm font-bold">{charts.tonnage.length > 0 ? `${charts.tonnage[charts.tonnage.length - 1]} t` : '—'}</p>
           <Sparkline data={charts.tonnage} />
-        </div>
+        </Card>
       </section>
 
       {/* V3: Cardio — TRIMP-Verlauf + 7-Tage-Summe */}
       {cardio.length > 0 && (
-        <section className="card bg-base-100 border border-base-300 shadow-card p-3">
+        <Card compact>
           <div className="flex items-center justify-between">
             <p className="text-xs text-base-content/50">Cardio (TRIMP)</p>
             <span className="badge badge-soft badge-secondary badge-xs font-mono">
@@ -332,12 +333,12 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
             </span>
           </div>
           <Sparkline data={cardioChart.spark} />
-        </section>
+        </Card>
       )}
 
       {/* V3 Gamification: Level + Badges */}
       {gam && (
-        <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+        <Card compact className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Level &amp; Erfolge</h2>
             <span className="badge badge-soft badge-primary font-mono">Level {gam.level}</span>
@@ -360,22 +361,22 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
             {gam.badges.map((b) => (
               <li
                 key={b.id}
-                className={`rounded-lg border p-2 ${b.earned ? 'border-primary/50 bg-primary/10' : 'border-base-300 opacity-60'}`}
+                className={`rounded-btn border p-2 ${b.earned ? 'border-primary/50 bg-primary/10' : 'border-base-300 opacity-60'}`}
                 title={b.desc}
               >
                 <p className="text-xs font-semibold">{b.label}</p>
-                <p className="text-[10px] text-base-content/50">
+                <p className="text-xs text-base-content/50">
                   {b.progress[0]}/{b.progress[1]} {b.earned ? '· verdient' : ''}
                 </p>
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       )}
 
       {/* Makros */}
       {goals && (
-        <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+        <Card compact className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Makros</h2>
             <span className="badge badge-soft font-mono">{remaining ? `${Math.round(remaining.kcal)} kcal übrig` : ''}</span>
@@ -384,7 +385,7 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
           <ProgressBar label="Protein" consumed={consumed.proteinG} goal={goals.proteinG} unit="g" />
           <ProgressBar label="Carbs" consumed={consumed.carbsG} goal={goals.carbsG} unit="g" />
           <ProgressBar label="Fett" consumed={consumed.fatG} goal={goals.fatG} unit="g" />
-        </section>
+        </Card>
       )}
     </div>
   );

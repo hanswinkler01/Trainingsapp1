@@ -7,6 +7,7 @@ import {
   brzycki1RM,
   dailyLoads,
   doubleProgression,
+  effectiveDauerMin,
   ensureUserParams,
   gamificationStats,
   goalAttainment,
@@ -24,6 +25,7 @@ import {
   sessionLoad,
   setLoad,
   shiftDateISO,
+  spreadIndices,
   trimpLoad,
   updateWeek,
   weekIndexOf,
@@ -287,6 +289,104 @@ describe('updateWeek (Spec §5.2)', () => {
   });
 });
 
+// --- V2: Wochen-Update mit typ-getrennten Faktoren (Cardio/Mobility) ---
+
+describe('updateWeek V2: Deload skaliert Kraft + Cardio-Dauer, Mobility konstant', () => {
+  it('Deload (ACWR > 1,3) + Kater ≤ 2: kraftFactor = cardioDauerFactor = 0,8, mobilityDauerMin = null', () => {
+    const r = updateWeek(weekInput({ dailyLoads: [...Array(21).fill(100), ...Array(7).fill(200)], katerAvg: 1 })); // ACWR 1,6
+    expect(r.phase).toBe('deload');
+    expect(r.kraftFactor).toBe(0.8);
+    expect(r.cardioDauerFactor).toBe(0.8);
+    expect(r.mobilityDauerMin).toBeNull(); // Mobility bleibt konstant
+    expect(r.dauerProgressionMin).toBe(0); // keine Dauer-Progression im Deload
+  });
+
+  it('Deload mit Kater-Ø > 2: mobilityDauerMin = 10', () => {
+    const r = updateWeek(weekInput({ katerAvg: 2.5 }));
+    expect(r.phase).toBe('deload');
+    expect(r.mobilityDauerMin).toBe(CFG.ADAPTATION.mobilityDeloadMin);
+    expect(r.kraftFactor).toBe(0.8);
+    expect(r.cardioDauerFactor).toBe(0.8);
+  });
+
+  it('Aufbau: alle Faktoren 1, mobilityDauerMin null', () => {
+    const r = updateWeek(weekInput());
+    expect(r.phase).toBe('aufbau');
+    expect(r.kraftFactor).toBe(1);
+    expect(r.cardioDauerFactor).toBe(1);
+    expect(r.mobilityDauerMin).toBeNull();
+  });
+
+  it('Dauer-Progression: +5 min in jeder 2. Woche bei ACWR < 1,0 (nur Aufbau)', () => {
+    // ACWR < 1: letzte Woche leichter als der 28d-Schnitt
+    const light = [...Array(21).fill(100), ...Array(7).fill(50)]; // acute 350, chronic 612,5 -> ACWR ~0,57
+    const w2 = updateWeek(weekInput({ woche: 2, dailyLoads: light }));
+    expect(w2.phase).toBe('aufbau');
+    expect(w2.dauerProgressionMin).toBe(5);
+    expect(w2.reasons.join(' ')).toMatch(/Dauer-Progression/);
+    const w3 = updateWeek(weekInput({ woche: 3, dailyLoads: light }));
+    expect(w3.dauerProgressionMin).toBe(0); // nur jede 2. Woche
+    const w4 = updateWeek(weekInput({ woche: 4, dailyLoads: light }));
+    expect(w4.phase).toBe('deload'); // 3+1: Woche 4 immer Deload
+    expect(w4.dauerProgressionMin).toBe(0);
+  });
+
+  it('keine Dauer-Progression bei ACWR >= 1,0', () => {
+    const r = updateWeek(weekInput({ woche: 2 })); // konstanter Load -> ACWR 1,0
+    expect(r.dauerProgressionMin).toBe(0);
+  });
+});
+
+// --- V2: gemischte Logs (Kraft + Cardio + Mobility) im Tages-Load und Wochen-Update ---
+
+describe('V2: dailyLoads mit gemischten Logs (Kraft + Cardio-TRIMP + Mobility)', () => {
+  it('Kraft-Satzload + TRIMP + Mobility-Load addieren sich pro Tag', () => {
+    const db = memDb();
+    db.prepare('INSERT INTO workout_logs (user_id, date, exercise_id, set_index, weight_kg, reps, rir) VALUES (1, ?, ?, 1, 100, 5, 2)').run(
+      '2026-12-10',
+      'ex1',
+    ); // 400
+    db.prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (1, '2026-12-10', 30, 140, 'app')").run(); // TRIMP 20
+    db.prepare("INSERT INTO mobility_logs (user_id, date, exercise_id, dauer_min, kater) VALUES (1, '2026-12-10', 'plank', 15, 1)").run(); // 30
+    const loads = dailyLoads(db, 1, 3, '2026-12-11', { rest: 60, max: 180 });
+    expect(loads).toEqual([0, 450, 0]); // 400 + 20 + 30
+    db.close();
+  });
+
+  it('updateWeek über gemischten Tages-Load: ACWR enthält Cardio + Mobility, Deload skaliert Cardio', () => {
+    const db = memDb();
+    // 28 Tage: 21 ältere Tage à 450 (Kraft 400 + TRIMP 20 + Mobility 30), letzte 7 Tage à 400 (nur Kraft)
+    const insW = db.prepare('INSERT INTO workout_logs (user_id, date, exercise_id, set_index, weight_kg, reps, rir) VALUES (1, ?, ?, 1, 100, 5, 2)');
+    const insC = db.prepare("INSERT INTO cardio_logs (user_id, date, dauer_min, hf_avg, quelle) VALUES (1, ?, 30, 140, 'app')");
+    const insM = db.prepare("INSERT INTO mobility_logs (user_id, date, exercise_id, dauer_min, kater) VALUES (1, ?, 'plank', 15, 1)");
+    for (let i = 27; i >= 0; i--) {
+      const d = shiftDateISO('2026-12-11', -i);
+      insW.run(d, 'ex1');
+      if (i >= 7) {
+        insC.run(d); // ältere 21 Tage zusätzlich Cardio
+        insM.run(d); // und Mobility
+      }
+    }
+    const loads = dailyLoads(db, 1, 28, '2026-12-11', { rest: 60, max: 180 });
+    expect(loads[loads.length - 1]).toBe(400); // heute nur Kraft
+    expect(loads[0]).toBe(450); // ältester Tag inkl. TRIMP + Mobility
+    const r = updateWeek(weekInput({ woche: 2, dailyLoads: loads, katerAvg: 1 }));
+    // acute = 7 × 400 = 2800; chronic = (21×450 + 7×400)/28 × 7 = 3062,5 -> ACWR ~0,91 (< 1,0)
+    expect(r.acwr).toBeLessThan(1.0);
+    expect(r.phase).toBe('aufbau');
+    expect(r.dauerProgressionMin).toBe(5); // Woche 2 + ACWR < 1,0 -> +5 min
+    // Deload-Szenario: letzte Woche 3x so belastend -> ACWR > 1,3
+    const heavy = [...loads.slice(0, 21), ...loads.slice(21).map((l) => l * 3)];
+    const r2 = updateWeek(weekInput({ woche: 3, dailyLoads: heavy, katerAvg: 1 }));
+    expect(r2.acwr).toBeGreaterThan(1.3);
+    expect(r2.phase).toBe('deload');
+    expect(r2.cardioDauerFactor).toBe(0.8);
+    expect(r2.kraftFactor).toBe(0.8);
+    expect(r2.mobilityDauerMin).toBeNull(); // Kater ≤ 2 -> Mobility konstant
+    db.close();
+  });
+});
+
 // --- Spec §5.3: user_params-Lernen ---
 
 describe('learnUserParams (Spec §5.3, Fenster 4–8 Wochen)', () => {
@@ -363,6 +463,7 @@ function memDb(): DatabaseSync {
     CREATE TABLE body_metrics (user_id INTEGER, date TEXT, schlaf_h REAL, hrv_ms REAL, schritte INTEGER, muskelkater INTEGER, quelle TEXT DEFAULT 'app');
     CREATE TABLE user_params (user_id INTEGER PRIMARY KEY, progressionsrate REAL DEFAULT 0.025, acwr_hoch REAL DEFAULT 1.3, rpe_limit REAL DEFAULT 8.5, updated_at TEXT);
     CREATE TABLE cardio_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, date TEXT, dauer_min REAL, hf_avg REAL, quelle TEXT DEFAULT 'watch', created_at TEXT DEFAULT '');
+    CREATE TABLE mobility_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, date TEXT, exercise_id TEXT, dauer_min REAL, kater INTEGER, quelle TEXT DEFAULT 'app', created_at TEXT DEFAULT '');
     CREATE TABLE user_profile (user_id INTEGER PRIMARY KEY, age INTEGER);
   `);
   db.prepare("INSERT INTO users (id, created_at) VALUES (1, '2026-11-01 08:00:00')").run();
@@ -490,9 +591,21 @@ describe('V2: mergeWatchMetric (manuelle App-Einträge gewinnen pro Feld)', () =
   });
 });
 
-// --- V3: Cardio-/Mobility-Plan ---
+// --- V2: Cardio-/Mobility-Plan (wochenweise: 2x/3x Cardio, 3x Mobility) ---
 
-describe('pickCardioMobility (V3)', () => {
+describe('spreadIndices (gleichmäßige Verteilung auf die Trainingstage)', () => {
+  it('verteilt count Einheiten auf total Tage', () => {
+    expect(spreadIndices(4, 2)).toEqual([0, 2]);
+    expect(spreadIndices(5, 3)).toEqual([0, 1, 3]);
+    expect(spreadIndices(3, 2)).toEqual([0, 1]);
+    expect(spreadIndices(6, 3)).toEqual([0, 2, 4]);
+    expect(spreadIndices(2, 3)).toEqual([0, 1]); // count gedeckelt auf total
+    expect(spreadIndices(0, 2)).toEqual([]);
+    expect(spreadIndices(4, 0)).toEqual([]);
+  });
+});
+
+describe('pickCardioMobility (V2: Cardio 2x/Woche, 3x bei Ausdauerziel; Mobility 3x/Woche)', () => {
   const lib = [
     { id: 'bench', kategorie: 'kraft', muscle_group: 'chest' },
     { id: 'run', kategorie: 'cardio', muscle_group: 'cardio' },
@@ -501,27 +614,105 @@ describe('pickCardioMobility (V3)', () => {
     { id: 'cat_cow', kategorie: 'mobility', muscle_group: 'back' },
   ];
 
-  it('jeder Tag bekommt 1 Mobility (rotiert), jeder 2. Tag zusätzlich Cardio', () => {
-    const d0 = pickCardioMobility(lib, 0, 190);
-    expect(d0.mobility?.id).toBe('plank');
-    expect(d0.cardio).toBeNull(); // dayIndex 0 -> kein Cardio
-    const d1 = pickCardioMobility(lib, 1, 190);
-    expect(d1.mobility?.id).toBe('cat_cow'); // Rotation
-    expect(d1.cardio?.exercise.id).toBe('bike'); // cardioPool[1 % 2]
-    expect(d1.cardio?.dauerMin).toBe(25); // Rotation [20,25,30] bei dayIndex 1
-    expect(d1.cardio?.hfZiel).toBe(Math.round(190 * 0.65)); // 124
-    const d2 = pickCardioMobility(lib, 2, 180);
-    expect(d2.mobility?.id).toBe('plank');
-    expect(d2.cardio).toBeNull();
-    const d3 = pickCardioMobility(lib, 3, 180);
-    expect(d3.cardio?.exercise.id).toBe('bike');
-    expect(d3.cardio?.dauerMin).toBe(20); // 3 % 3 = 0 -> 20 min
+  it('4 Trainingstage, 2x Cardio: Cardio an Tag 0 und 2, Mobility an Tag 0–2, Dauer/HF im Zielbereich', () => {
+    const d0 = pickCardioMobility(lib, 0, 4, 190, { cardioSessions: 2 });
+    expect(d0.cardio?.exercise.id).toBe('run');
+    expect(d0.cardio?.dauerMin).toBe(20); // Rotation [20,30,45,…], im Bereich 20–45
+    expect(d0.cardio?.hfZiel).toBe(Math.round(190 * CFG.ADAPTATION.hfZielPct)); // Mitte Zone 2 (60–70 %)
+    expect(d0.mobility?.exercise.id).toBe('plank');
+    expect(d0.mobility?.dauerMin).toBe(10); // im Bereich 10–15
+    const d1 = pickCardioMobility(lib, 1, 4, 190, { cardioSessions: 2 });
+    expect(d1.cardio).toBeNull(); // spread(4,2) = [0,2]
+    expect(d1.mobility?.dauerMin).toBe(15);
+    const d2 = pickCardioMobility(lib, 2, 4, 190, { cardioSessions: 2 });
+    expect(d2.cardio?.exercise.id).toBe('run'); // cardioPool[2 % 2] = run
+    expect(d2.cardio?.dauerMin).toBe(45);
+    expect(d2.mobility?.dauerMin).toBe(12);
+    const d3 = pickCardioMobility(lib, 3, 4, 190, { cardioSessions: 2 });
+    expect(d3.cardio).toBeNull();
+    expect(d3.mobility).toBeNull(); // spread(4,3) = [0,1,2]
+  });
+
+  it('Ausdauerziel: 3x Cardio/Woche', () => {
+    const days = [0, 1, 2].map((i) => pickCardioMobility(lib, i, 3, 180, { cardioSessions: CFG.ADAPTATION.cardioSessionsPerWeekAusdauer }));
+    expect(days.every((d) => d.cardio != null)).toBe(true); // alle 3 Tage Cardio
+    expect(days.every((d) => d.mobility != null)).toBe(true); // und alle 3 Tage Mobility
+  });
+
+  it('Default: 2x Cardio, 3x Mobility; Dauer immer innerhalb der CFG-Bereiche', () => {
+    for (let total = 1; total <= 6; total++) {
+      for (let i = 0; i < total; i++) {
+        const r = pickCardioMobility(lib, i, total, 190);
+        if (r.cardio) {
+          expect(r.cardio.dauerMin).toBeGreaterThanOrEqual(CFG.ADAPTATION.cardioDauerRange[0]);
+          expect(r.cardio.dauerMin).toBeLessThanOrEqual(CFG.ADAPTATION.cardioDauerRange[1]);
+          expect(r.cardio.hfZiel).toBe(Math.round(190 * 0.65));
+        }
+        if (r.mobility) {
+          expect(r.mobility.dauerMin).toBeGreaterThanOrEqual(CFG.ADAPTATION.mobilityDauerRange[0]);
+          expect(r.mobility.dauerMin).toBeLessThanOrEqual(CFG.ADAPTATION.mobilityDauerRange[1]);
+        }
+      }
+    }
+    // 2x Cardio bei 6 Tagen -> genau die per spreadIndices verteilten Tage
+    const cardioDays = [0, 1, 2, 3, 4, 5].filter((i) => pickCardioMobility(lib, i, 6, 190).cardio != null);
+    expect(cardioDays).toEqual(spreadIndices(6, 2));
+    // 3x Mobility bei 6 Tagen
+    const mobDays = [0, 1, 2, 3, 4, 5].filter((i) => pickCardioMobility(lib, i, 6, 190).mobility != null);
+    expect(mobDays).toEqual(spreadIndices(6, 3));
   });
 
   it('leere Pools -> null (App ohne Cardio/Mobility-Übungen)', () => {
-    const r = pickCardioMobility([{ id: 'bench', kategorie: 'kraft' }], 1, 190);
+    const r = pickCardioMobility([{ id: 'bench', kategorie: 'kraft' }], 1, 3, 190);
     expect(r.mobility).toBeNull();
     expect(r.cardio).toBeNull();
+  });
+
+  it('V2a: preferredMuscles sortiert den Mobility-Pool nach vorne (Split-Vorschlag)', () => {
+    const lib2 = [
+      ...lib,
+      { id: 'pigeon', kategorie: 'mobility', muscle_group: 'legs' },
+      { id: 'frog', kategorie: 'mobility', muscle_group: 'legs' },
+      { id: 'eagle', kategorie: 'mobility', muscle_group: 'shoulders' },
+    ];
+    // Pool-Reihenfolge: [plank(core), cat_cow(back), pigeon(legs), frog(legs), eagle(shoulders)]
+    // Beintag (preferredMuscles ['legs']): legs zuerst -> dayIndex 0 = pigeon, 1 = frog
+    const d0 = pickCardioMobility(lib2, 0, 3, 190, { preferredMuscles: ['legs'] });
+    expect(d0.mobility?.exercise.id).toBe('pigeon');
+    const d1 = pickCardioMobility(lib2, 1, 3, 190, { preferredMuscles: ['legs'] });
+    expect(d1.mobility?.exercise.id).toBe('frog'); // Rotation innerhalb der bevorzugten Gruppe
+    // Rückentag: cat_cow (back) rückt an den Anfang
+    const d0b = pickCardioMobility(lib2, 0, 3, 190, { preferredMuscles: ['back'] });
+    expect(d0b.mobility?.exercise.id).toBe('cat_cow');
+    // ohne preferredMuscles: unveränderte Rotation (ab Pool-Start)
+    const d0c = pickCardioMobility(lib2, 0, 3, 190);
+    expect(d0c.mobility?.exercise.id).toBe('plank');
+  });
+});
+
+// --- V2: effektive Dauer aus der Wochen-Entscheidung (Deload-Regeln pro Typ) ---
+
+describe('effectiveDauerMin (V2: Deload skaliert Cardio, Mobility konstant)', () => {
+  it('Cardio: basis × cardioDauerFactor (Deload × 0,8) + dauerBonusMin', () => {
+    expect(effectiveDauerMin(30, 'cardio', { cardioDauerFactor: 0.8, dauerBonusMin: 0 })).toBe(24);
+    expect(effectiveDauerMin(30, 'cardio', { cardioDauerFactor: 1, dauerBonusMin: 5 })).toBe(35);
+    expect(effectiveDauerMin(30, 'cardio', null)).toBe(30); // keine Entscheidung -> Basis
+  });
+
+  it('Cardio: gedeckelt auf cardioDauerMax (90)', () => {
+    expect(effectiveDauerMin(90, 'cardio', { cardioDauerFactor: 1, dauerBonusMin: 30 })).toBe(90);
+    expect(effectiveDauerMin(45, 'cardio', { cardioDauerFactor: 1, dauerBonusMin: 30 })).toBe(75);
+  });
+
+  it('Mobility: Deload + Kater > 2 -> mobilityDauerMin (10), sonst konstant + Bonus', () => {
+    expect(effectiveDauerMin(15, 'mobility', { mobilityDauerMin: 10 })).toBe(10);
+    expect(effectiveDauerMin(15, 'mobility', { cardioDauerFactor: 0.8, dauerBonusMin: 0 })).toBe(15); // Deload skaliert Mobility NICHT
+    expect(effectiveDauerMin(15, 'mobility', { dauerBonusMin: 5 })).toBe(20);
+    expect(effectiveDauerMin(30, 'mobility', { dauerBonusMin: 30 })).toBe(30); // gedeckelt auf mobilityDauerMax
+  });
+
+  it('Kraft (kategorie kraft) -> Basis unverändert', () => {
+    expect(effectiveDauerMin(30, 'kraft', { cardioDauerFactor: 0.8 })).toBe(30);
   });
 });
 

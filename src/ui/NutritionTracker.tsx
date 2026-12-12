@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, todayISO, type NutritionSummary, type ProfileRow } from '../api';
 import { ProgressBar } from './ProgressBar';
 import { IconMeal } from './icons';
+import { Card, Btn, Btn3d, Input3d, Select3d } from './components';
 
 /**
  * Ernährungs-Tracker — Schnelleingabe für Mahlzeiten (Name, kcal, Protein, Carbs, Fett)
@@ -106,7 +107,7 @@ export function NutritionTracker({ profile }: { profile: ProfileRow }) {
 
       {/* Tages-Summary */}
       {goals && (
-        <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-3">
+        <Card compact className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Heute</h2>
             <span className="badge badge-soft font-mono">
@@ -117,26 +118,26 @@ export function NutritionTracker({ profile }: { profile: ProfileRow }) {
           <ProgressBar label="Protein" consumed={consumed.proteinG} goal={goals.proteinG} unit="g" />
           <ProgressBar label="Carbs" consumed={consumed.carbsG} goal={goals.carbsG} unit="g" />
           <ProgressBar label="Fett" consumed={consumed.fatG} goal={goals.fatG} unit="g" />
-        </section>
+        </Card>
       )}
 
       {/* Open Food Facts Suche */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-2">
+      <Card compact className="space-y-2">
         <h2 className="font-semibold">Produkt suchen (Open Food Facts)</h2>
         <div className="flex gap-2">
-          <input
-            className="input field-3d min-w-0 flex-1"
+          <Input3d
+            className="min-w-0 flex-1"
             placeholder="z. B. Haferflocken, Skyr …"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void searchOff()}
           />
-          <button className="btn btn-3d btn-primary shrink-0" onClick={() => void searchOff()} disabled={offLoading}>
+          <Btn3d className="shrink-0" onClick={() => void searchOff()} disabled={offLoading}>
             {offLoading ? '…' : 'Suchen'}
-          </button>
+          </Btn3d>
         </div>
         {offResults.length > 0 && (
-          <ul className="divide-y divide-base-300 rounded-lg border border-base-300">
+          <ul className="divide-y divide-base-300 rounded-btn border border-base-300">
             {offResults.map((p) => (
               <li key={p.code}>
                 <button className="w-full px-3 py-2 text-left hover:bg-base-200" onClick={() => pickProduct(p)}>
@@ -149,19 +150,19 @@ export function NutritionTracker({ profile }: { profile: ProfileRow }) {
             ))}
           </ul>
         )}
-      </section>
+      </Card>
 
       {/* Schnelleingabe */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-4 space-y-2">
+      <Card compact className="space-y-2">
         <h2 className="font-semibold">Schnelleingabe</h2>
         <div className="flex gap-2">
-          <select className="select field-3d shrink-0" value={meal} onChange={(e) => setMeal(e.target.value)} aria-label="Mahlzeit">
+          <Select3d className="shrink-0" value={meal} onChange={(e) => setMeal(e.target.value)} aria-label="Mahlzeit">
             {MEALS.map((m) => (
               <option key={m}>{m}</option>
             ))}
-          </select>
-          <input
-            className="input field-3d min-w-0 flex-1"
+          </Select3d>
+          <Input3d
+            className="min-w-0 flex-1"
             placeholder="Name (z. B. Hähnchen mit Reis)"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -170,9 +171,9 @@ export function NutritionTracker({ profile }: { profile: ProfileRow }) {
         <div className="grid grid-cols-5 gap-2 text-xs">
           <label className="block">
             Portion g
-            <input
+            <Input3d
               type="number"
-              className="input input-sm field-3d mt-0.5 w-full"
+              className="input-sm mt-0.5 w-full"
               value={portion}
               onChange={(e) => setPortion(Number(e.target.value) || 0)}
             />
@@ -185,32 +186,33 @@ export function NutritionTracker({ profile }: { profile: ProfileRow }) {
               ['Fett', values.fat],
             ] as const
           ).map(([label, v]) => (
-            <div key={label} className="rounded-lg bg-base-200 px-2 py-1.5">
+            <div key={label} className="rounded-btn bg-base-200 px-2 py-1.5">
               <p className="text-base-content/50">{label}</p>
               <p className="font-mono text-sm">{v}</p>
             </div>
           ))}
         </div>
         <p className="text-xs text-base-content/50">Werte = Portion × Nährwert pro 100 g (live).</p>
-        <button className="btn btn-3d btn-primary w-full" onClick={() => void save()} disabled={!name.trim() || values.kcal <= 0}>
+        <Btn3d className="w-full" onClick={() => void save()} disabled={!name.trim() || values.kcal <= 0}>
           Mahlzeit buchen
-        </button>
-      </section>
+        </Btn3d>
+      </Card>
 
       {/* Heutige Einträge */}
-      <section className="card bg-base-100 border border-base-300 shadow-card p-4">
+      <Card compact>
         <h2 className="font-semibold">Heute gebucht</h2>
         <ul className="mt-2 space-y-1.5">
           {summary?.entries.map((e) => (
-            <li key={e.id} className="flex items-center justify-between gap-2 rounded-lg bg-base-200 px-3 py-2 text-sm">
+            <li key={e.id} className="flex items-center justify-between gap-2 rounded-btn bg-base-200 px-3 py-2 text-sm">
               <div className="min-w-0">
                 <p className="truncate font-medium">{e.meal} — {e.name ?? ''}</p>
                 <p className="font-mono text-xs text-base-content/60">
                   {Math.round(e.kcal)} kcal · P {Math.round(e.protein_g)} · C {Math.round(e.carbs_g)} · F {Math.round(e.fat_g)}
                 </p>
               </div>
-              <button
-                className="btn btn-ghost btn-sm text-error"
+              <Btn
+                variant="ghost"
+                size="sm"
                 aria-label="Eintrag löschen"
                 onClick={async () => {
                   await api.deleteNutritionLog(e.id);
@@ -218,12 +220,12 @@ export function NutritionTracker({ profile }: { profile: ProfileRow }) {
                 }}
               >
                 ✕
-              </button>
+              </Btn>
             </li>
           ))}
           {summary?.entries.length === 0 && <li className="text-sm text-base-content/60">Noch nichts gebucht.</li>}
         </ul>
-      </section>
+      </Card>
     </div>
   );
 }
