@@ -19,7 +19,9 @@
     "db:setup": "node server/db.ts",
     "db:seed": "node server/seedExercises.js",
     "start": "NODE_ENV=production node server/index.ts",
-    "db:seed-details": "node scripts/fetch-exercise-details.mjs"
+    "db:seed-details": "node scripts/fetch-exercise-details.mjs",
+    "apk:bump": "node scripts/bump-apk-version.mjs",
+    "apk:version": "node scripts/sync-apk-version.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",

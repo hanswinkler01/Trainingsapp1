@@ -51,6 +51,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Self-Update: APK vom eigenen Server laden und ueber PackageInstaller aktualisieren
+         (Update ohne Deinstallation; einmalig "Unbekannte Apps installieren" erlauben) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Health Connect (V2): Watch-Daten (Schlaf, HRV, Schritte, HF, Exercise-Sessions).
          Google Fit REST API wird bewusst NICHT verwendet (wird Ende 2026 abgeschaltet). -->
     <uses-permission android:name="android.permission.health.READ_SLEEP" />

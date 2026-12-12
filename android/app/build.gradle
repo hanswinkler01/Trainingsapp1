@@ -7,14 +7,22 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// APK-Version kommt aus apk-version.properties (wird von `npm run apk:version` aus
+// apk-version.json im Repo-Root geschrieben — Single Source of Truth fuer In-App-Update).
+def apkVersionProps = new Properties()
+def apkVersionFile = file('apk-version.properties')
+if (apkVersionFile.exists()) {
+    apkVersionFile.withInputStream { apkVersionProps.load(it) }
+}
+
 android {
     namespace = "de.einfachvorgekocht.fitness"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "de.einfachvorgekocht.fitness"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode apkVersionFile.exists() ? apkVersionProps.getProperty('versionCode').toInteger() : 1
+        versionName apkVersionFile.exists() ? apkVersionProps.getProperty('versionName') : "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

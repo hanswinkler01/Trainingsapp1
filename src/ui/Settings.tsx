@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type EquipmentInfo, type ProfileRow, type ScheduleInfo, type User } from '../api';
 import { IconUser } from './icons';
+import { AppUpdateCard } from './AppUpdateCard';
 import { WeightTracker } from './WeightTracker';
 
 /**
@@ -167,6 +168,9 @@ export function Settings({
           Abmelden
         </button>
       </section>
+
+      {/* App-Update (nur in der installierten APK sichtbar) */}
+      <AppUpdateCard />
 
       {/* Dein Profil */}
       <section className="card border border-base-300 bg-base-100 p-4 shadow-card">

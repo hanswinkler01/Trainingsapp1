@@ -18,6 +18,8 @@ public class MainActivity extends BridgeActivity {
         // MUSS vor dem Bridge-Bau registriert werden: registerPlugin() nach super.onCreate()
         // wäre zu spät (BridgeActivity.onCreate ruft load() bereits auf) -> "plugin is not implemented".
         initialPlugins.add(HealthConnectPlugin.class);
+        // Self-Update der APK (In-App-Update ohne Deinstallation, siehe AppUpdatePlugin)
+        initialPlugins.add(AppUpdatePlugin.class);
         super.load();
     }
 }
