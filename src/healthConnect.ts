@@ -31,9 +31,18 @@ export interface WatchSyncPayload {
 
 interface HealthConnectPlugin {
   isAvailable(): Promise<{ available: boolean }>;
-  requestHealthPermissions(): Promise<{ granted: boolean }>;
+  requestHealthPermissions(): Promise<{ granted: boolean; missing?: string[] }>;
+  grantedPermissions(): Promise<{ granted: string[]; missing: string[] }>;
   readLastNDays(options: { days: number }): Promise<WatchSyncPayload>;
 }
+
+const PERM_LABELS: Record<string, string> = {
+  'android.permission.health.READ_SLEEP': 'Schlaf',
+  'android.permission.health.READ_HRV': 'HRV',
+  'android.permission.health.READ_STEPS': 'Schritte',
+  'android.permission.health.READ_HEART_RATE': 'Herzfrequenz',
+  'android.permission.health.READ_EXERCISE': 'Aktivität/Workouts',
+};
 
 const HealthConnect = registerPlugin<HealthConnectPlugin>('HealthConnect');
 
@@ -53,7 +62,8 @@ export async function readWatchLastDays(days = 7): Promise<WatchSyncPayload> {
   }
   const perm = await HealthConnect.requestHealthPermissions();
   if (!perm.granted) {
-    throw new Error('Health-Connect-Berechtigungen nicht vollständig erteilt');
+    const missing = (perm.missing ?? []).map((m) => PERM_LABELS[m] ?? m).join(', ');
+    throw new Error(`Health-Connect-Berechtigungen fehlen: ${missing || 'unbekannt'} — in den Health-Connect-Einstellungen „Alle erlauben"`);
   }
   return HealthConnect.readLastNDays({ days });
 }

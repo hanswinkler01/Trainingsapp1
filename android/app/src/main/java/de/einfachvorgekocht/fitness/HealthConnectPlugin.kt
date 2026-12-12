@@ -1,6 +1,5 @@
 package de.einfachvorgekocht.fitness
 
-import android.Manifest
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
@@ -17,7 +16,6 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
-import com.getcapacitor.annotation.Permission
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,23 +41,12 @@ import java.time.temporal.ChronoUnit
  *                                metrics = pro Tag aggregiert (Schlaf gesamt, letzter HRV-RMSSD,
  *                                Schritte-Summe); cardio = Exercise-Sessions (Dauer + Ø HF).
  */
-@CapacitorPlugin(
-    name = "HealthConnect",
-    permissions = [
-        // Manifest-Strings der Health-Connect-Datentypen (siehe AndroidManifest.xml)
-        Permission(
-            alias = "health",
-            strings = [
-                "android.permission.health.READ_SLEEP",
-                "android.permission.health.READ_HRV",
-                "android.permission.health.READ_STEPS",
-                "android.permission.health.READ_HEART_RATE",
-                "android.permission.health.READ_EXERCISE"
-            ]
-        ),
-        Permission(alias = "activity", strings = [Manifest.permission.ACTIVITY_RECOGNITION])
-    ]
-)
+// WICHTIG: kein `permissions = [...]` in @CapacitorPlugin — Capacitor würde die
+// Health-Permissions zusätzlich als normale Runtime-Permissions anfordern (werden bei
+// Health-Permissions vom System auto-denied). Berechtigungen laufen AUSSCHLIESSLICH über
+// den Health-Connect-Contract in requestHealthPermissions(). Manifest-Permissions stehen
+// trotzdem in AndroidManifest.xml (READ_SLEEP/READ_HRV/READ_STEPS/READ_HEART_RATE/READ_EXERCISE).
+@CapacitorPlugin(name = "HealthConnect")
 class HealthConnectPlugin : Plugin() {
 
     private lateinit var permissionLauncher: ActivityResultLauncher<Set<String>>
@@ -71,7 +58,12 @@ class HealthConnectPlugin : Plugin() {
         permissionLauncher = bridge.registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
             val call = pendingPermissionCall
             pendingPermissionCall = null
-            call?.resolve(JSObject().put("granted", granted.containsAll(HC_PERMISSIONS)))
+            val missing = HC_PERMISSIONS - granted
+            call?.resolve(
+                JSObject()
+                    .put("granted", missing.isEmpty())
+                    .put("missing", JSArray().also { a -> missing.forEach { a.put(it) } })
+            )
         }
     }
 
@@ -86,8 +78,38 @@ class HealthConnectPlugin : Plugin() {
             call.reject("Health Connect nicht verfügbar (Android 14+ integriert oder Health-Connect-App installieren)")
             return
         }
-        pendingPermissionCall = call
-        permissionLauncher.launch(HC_PERMISSIONS)
+        // Erst den tatsächlich erteilten Zustand prüfen (z. B. in den HC-Einstellungen schon
+        // "Alle erlauben" gesetzt) — dann ist kein Dialog nötig.
+        CoroutineScope(Dispatchers.IO).launch {
+            val client = HealthConnectClient.getOrCreate(context)
+            val granted = client.permissionController.getGrantedPermissions()
+            if (granted.containsAll(HC_PERMISSIONS)) {
+                withContext(Dispatchers.Main) {
+                    call.resolve(JSObject().put("granted", true).put("missing", JSArray()))
+                }
+                return@launch
+            }
+            // sonst HC-Permission-Dialog
+            withContext(Dispatchers.Main) {
+                pendingPermissionCall = call
+                permissionLauncher.launch(HC_PERMISSIONS)
+            }
+        }
+    }
+
+    /** Welche Health-Permissions aktuell erteilt sind (für Statusanzeige/Fehlermeldung). */
+    @PluginMethod
+    fun grantedPermissions(call: PluginCall) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val granted = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+            withContext(Dispatchers.Main) {
+                call.resolve(
+                    JSObject()
+                        .put("granted", JSArray().also { a -> granted.forEach { a.put(it) } })
+                        .put("missing", JSArray().also { a -> (HC_PERMISSIONS - granted).forEach { a.put(it) } })
+                )
+            }
+        }
     }
 
     @PluginMethod

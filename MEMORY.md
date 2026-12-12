@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-12 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v28` · V3 deployt (ae4c89d) · APK v28 gebaut & live
+Stand: 2026-12-12 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v29` · V3 deployt (ae4c89d) · APK v28 gebaut & live
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -149,3 +149,6 @@ Stand: 2026-12-12 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Date
 ## Fix: "HealthConnect plugin is not implemented on android" (Dez 2026)
 - Ursache: `BridgeActivity.onCreate` baut den Bridge sofort via `load()` — `registerPlugin(HealthConnectPlugin.class)` in MainActivity.onCreate kam zu spät. Fix: `MainActivity.load()` überschreiben und `initialPlugins.add(HealthConnectPlugin.class)` VOR `super.load()`. (Auto-Load geht nur über assets/capacitor.plugins.json, das cap sync für node_modules-Plugins generiert — eigenes Plugin nicht drin.)
 - APK neu gebaut (BUILD SUCCESSFUL, Plugin + initialPlugins im Dex verifiziert), auf VPS -> Download-Link unverändert, cmp-identisch.
+
+## Fix: HC-Berechtigungen „nicht vollständig erteilt" trotz „Alle erlauben" (Dez 2026)
+- Ursache: App prüfte nur den Contract-Rückgabewert des Permission-Dialogs; HC-seitig war schon alles erlaubt. Fix: `requestHealthPermissions` prüft zuerst `permissionController.getGrantedPermissions()` (1.1.0-Name!) — wenn alle 5 da, sofort granted ohne Dialog; sonst HC-Dialog + `missing`-Liste im Result. `@CapacitorPlugin(permissions=…)`-Aliase entfernt (Capacitor würde Health-Permissions zusätzlich als normale Runtime-Permissions anfordern -> auto-denied). TS meldet fehlende Berechtigungen mit Labeln.
