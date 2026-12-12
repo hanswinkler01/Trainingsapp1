@@ -10,7 +10,14 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-        // eigenes Health-Connect-Plugin (V2: Watch-Daten -> POST /api/recovery/sync)
-        registerPlugin(HealthConnectPlugin.class);
+    }
+
+    @Override
+    protected void load() {
+        // Eigenes Health-Connect-Plugin (V2: Watch-Daten -> POST /api/recovery/sync)
+        // MUSS vor dem Bridge-Bau registriert werden: registerPlugin() nach super.onCreate()
+        // wäre zu spät (BridgeActivity.onCreate ruft load() bereits auf) -> "plugin is not implemented".
+        initialPlugins.add(HealthConnectPlugin.class);
+        super.load();
     }
 }
