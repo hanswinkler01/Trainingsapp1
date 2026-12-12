@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-12 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v29` · V3 deployt (ae4c89d) · APK v28 gebaut & live
+Stand: 2026-12-12 ~15:35 CET · Branch `feat/app-core` @ `44e06c8` · 95 Tests grün (5 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v31` · deployt live · APK **v1.0.2 (versionCode 2)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -140,9 +140,10 @@ Stand: 2026-12-12 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Date
 - **Neuer APK-Release-Ablauf:** `npm run apk:bump && npm run apk:version && npm run build && npx cap sync android && cd android && JAVA_HOME=/tmp/jdk21/Contents/Home ./gradlew assembleDebug` → APK wie gehabt per scp + `docker cp` nach `/app/dist/app-debug.apk` (nach dem rsync-Deploy!) → App meldet beim nächsten Start „Update verfügbar".
 
 ## Offen / nächste Schritte
-- PR `feat/app-core` → `main` anlegen (design-mci/CD-Wechsel) — siehe GitHub
-- Android-APK bauen: `npm run build && npx cap sync && npx cap open android` → `gradlew assembleRelease` (Health-Connect-Plugin kompilieren; hier kein Android SDK — auf Dev-Mac mit JDK 17 + Android SDK). APK-Versand: **nicht per WhatsApp möglich** (kein Connector), stattdessen VPS-Download oder Outlook-E-Mail. Mi Fitness → Health Connect koppeln, dann Watch-Sync in der App testen
-- V3 weiter ausbauen: Cardio/Mobility im Dashboard sichtbar, per-Muskelgruppen-Lernen, mehr Badges
+- PR `feat/app-core` → `main` anlegen — siehe GitHub
+- Watch-Sync auf dem Xiaomi testen (nach `5af9f93`: HRV/Schritte optional — Sync darf auch ohne HRV durchlaufen, Daten als quelle=watch in body_metrics/cardio_logs, fließen in ACWR/Deload ein)
+- Release-Signing (Keystore) für Play Store noch offen (bisher Debug-signiert; Self-Update funktioniert nur mit STABILER Signatur — Debug-Keystore auf dem Dev-Mac ist stabil, Release-Keystore vor Play-Upload erzeugen und nie wechseln!)
+- V3 weiter ausbauen: mehr Badges
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)
 
 ## Fix: APK hing auf „Lade…" (Dez 2026, ae4c89d)
@@ -157,3 +158,7 @@ Stand: 2026-12-12 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Date
 
 ## Fix: HC-Berechtigungen „nicht vollständig erteilt" trotz „Alle erlauben" (Dez 2026)
 - Ursache: App prüfte nur den Contract-Rückgabewert des Permission-Dialogs; HC-seitig war schon alles erlaubt. Fix: `requestHealthPermissions` prüft zuerst `permissionController.getGrantedPermissions()` (1.1.0-Name!) — wenn alle 5 da, sofort granted ohne Dialog; sonst HC-Dialog + `missing`-Liste im Result. `@CapacitorPlugin(permissions=…)`-Aliase entfernt (Capacitor würde Health-Permissions zusätzlich als normale Runtime-Permissions anfordern -> auto-denied). TS meldet fehlende Berechtigungen mit Labeln.
+
+## Fix: HRV & Schritte als OPTIONAL — Sync blockiert nicht mehr bei Uhren ohne HRV (Dez 2026, `5af9f93`)
+- Symptom: Xiaomi-Uhr liefert kein HRV → in HC steht bei der App „Vitalparameter 1 von 1" (HRV taucht gar nicht auf), trotzdem meldete der Sync „Berechtigungen fehlen: HRV" und blockierte.
+- **Learning: HRV/Schritte duerfen NIEMALS Pflicht sein** — Check-in-UI nennt sie eh „Optional: HRV & Schritte". Plugin: `HC_REQUIRED` = Schlaf + Herzfrequenz + Exercise (ohne die kein sinnvoller Sync), `HC_OPTIONAL` = HRV + Schritte; `granted=true` wenn nur Pflicht erteilt; `missing`/`missingOptional` getrennt im Result. Jeder Datentyp wird ueber `readRecordsSafe()` nur mit erteilter Permission gelesen (SecurityException → leere Liste, kein Crash). Web-Bridge (`src/healthConnect.ts`) wirft nur noch bei fehlenden Pflicht-Permissions. SW v30.
