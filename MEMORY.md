@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-11 ~02:05 CET · Branch `feat/app-core` · 94 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v27` · V3 deployt (ec91aaa) + APK gebaut (app-debug.apk, 6,6 MB)
+Stand: 2026-12-12 ~01:40 CET · Branch `feat/app-core` · 94 Tests grün (4 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v28` · V3 deployt (ae4c89d) · APK v28 gebaut & live
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -139,3 +139,9 @@ Stand: 2026-12-11 ~02:05 CET · Branch `feat/app-core` · 94 Tests grün (4 Date
 - Android-APK bauen: `npm run build && npx cap sync && npx cap open android` → `gradlew assembleRelease` (Health-Connect-Plugin kompilieren; hier kein Android SDK — auf Dev-Mac mit JDK 17 + Android SDK). APK-Versand: **nicht per WhatsApp möglich** (kein Connector), stattdessen VPS-Download oder Outlook-E-Mail. Mi Fitness → Health Connect koppeln, dann Watch-Sync in der App testen
 - V3 weiter ausbauen: Cardio/Mobility im Dashboard sichtbar, per-Muskelgruppen-Lernen, mehr Badges
 - Nutzer hat MCI-App früher gehabt; Daten von dort via Export-Button auf Pages geholt (training_data_2026-12-04.json)
+
+## Fix: APK hing auf „Lade…" (Dez 2026, ae4c89d)
+- Ursache: im Capacitor-WebView gibt es nur statische Dateien (https://localhost), KEIN /api — der erste fetch(/api/auth/me) hing ewig. Fix: `API_BASE = https://fitness.einfach-vorgekocht.de` wenn `Capacitor.isNativePlatform()` (src/api.ts, überschreibbar via VITE_API_BASE); App.tsx: 8s-Timeout auf /api/auth/me -> Login statt „Lade…".
+- Server: CORS erlaubt jetzt `https://localhost` + `capacitor://localhost` (Preflight 204 verifiziert); CSP connect-src um den Prod-Host erweitert.
+- **Zweiter CSP-Header kam von CADDY**: Site-Block fitness.{$DOMAIN} hatte eine eigene CSP-Zeile (aus der Mealprep-Vorlage) — bei mehreren CSP-Headern setzt der Browser BEIDE durch. Zeile entfernt aus `/home/deploy/deploy/deploy/caddy/Caddyfile` (Host-Pfad, Bind-Mount in den Container), `caddy validate` + `caddy reload` — live jetzt nur noch der helmet-CSP der App mit connect-src inkl. Prod-Host. **Bei künftigen Header-Änderungen: CSP nur in der App (helmet), nie doppelt am Caddy.**
+- APK danach neu: `npx cap sync android` + `gradlew assembleDebug` (JDK 21 unter /tmp/jdk21/Contents/Home) -> app-debug.apk 6.726.878 bytes, verifiziert (API_BASE + requestHealthPermissions im Bundle, Plugin im Dex) -> scp + docker cp -> https://fitness.einfach-vorgekocht.de/app-debug.apk (cmp-identisch).
