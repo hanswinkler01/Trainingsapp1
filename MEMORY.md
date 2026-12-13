@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-13 ~23:00 CET · Branch `feat/app-core` @ `67049ec` (gepusht) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.8 (versionCode 8)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
+Stand: 2026-12-13 ~23:30 CET · Branch `feat/app-core` (gepusht) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.9 (versionCode 9)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -200,6 +200,11 @@ Stand: 2026-12-13 ~23:00 CET · Branch `feat/app-core` @ `67049ec` (gepusht) · 
 - **Jetzt**: `POST /api/recovery/body-metrics` mit `gewicht_kg` upsert zusätzlich `weight_logs (user_id, date)` und ruft für heute `applyWeightChange()` (server/routes/profile.ts) auf → `user_profile.weight_kg` + Kalorienziel/Makros werden neu gerechnet (wie beim manuellen Wiegen in `POST /api/weight`). Check-ins ohne Gewicht ändern nichts am Profil.
 - UI: Hinweis unter dem Gewichtsfeld im Check-in („Wird automatisch ins Profil übernommen und im Gewichtsverlauf getrackt“).
 - Neuer Test `tests/checkinWeight.test.ts` (Route-Level mit Express + FITNESS_DB-Temp-DB): 3 Tests — weight_logs+Profil+Upsert, kein Eintrag ohne gewicht_kg, Überschreiben bei erneutem Check-in. **116 Tests grün (6 Dateien)**, typecheck, build; v1.0.8 / Code 8 deployt (APK 6.654.331 B), live verifiziert (app-version.json Code 8, APK 200, Bundle enthält den Hinweis).
+
+## APK v1.0.9 (Code 9) — Belastungssteuerung in „Fortschritt“, Sparkline orange, KPI-Karten hervorgehoben (13.12.2026)
+- UI: `RecoveryPanel` gesplittet in `CheckinPanel` (Heute) + `AdaptationPanel` (Workout → Fortschritt, ersetzt die kompakte Belastung-Card); SW-Cache v32; KPI-Karten Maximalkraft/Volumen als `card--tinted` + Glow-Kennzahl; Sparkline-Bugfix (`oklch(var(--p))` statt `var(--p)` in SVG-Attributen — sonst grau auf grau).
+- 116 Tests grün, typecheck, build. Release: `apk:bump` (9 / 1.0.9) → `apk:version` → `build` → `cap sync android` → gradle `assembleDebug` (JDK 21: `JAVA_HOME=~/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home` — ohne `/Contents/Home` meckert gradlew!) → BUILD SUCCESSFUL, **APK 6.654.083 B**, `aapt2`: versionCode='9' versionName='1.0.9', Bundle enthält `spark-line` + `traningsapp-v32`.
+- Deploy: rsync aus dem **committeten** Tree (nie WIP) + `scp .env` + `docker compose up -d --build`. **Reihenfolge-Falle**: `apk:bump`/`apk:version` NACH dem Web-Deploy ändert `public/app-version.json` — dann per `scp` nach `~/fitness-app/public/` UND `docker cp` in den Container nach `/app/dist/app-version.json`, sonst meldet die App kein Update. APK: `scp` nach `~/fitness-app/app-debug.apk` + `docker cp` nach `/app/dist/app-debug.apk` (rsync wischt dist/ nicht, aber Image-Neubau überschreibt es). Live verifiziert: `/app-version.json` Code 9, `/app-debug.apk` 200 (6.654.083 B), Web-Bundle `index-Cj4qPecf.js`.
 
 ## UI 2026-12-13 — Belastungssteuerung von „Heute“ nach Workout → „Fortschritt“ verschoben
 - `RecoveryPanel.tsx` in zwei Komponenten gesplittet: `CheckinPanel` (täglicher Check-in — bleibt auf der Heute-Seite) und `AdaptationPanel` (Belastungssteuerung in Klartext: ACWR, Schlaf/Kater/RPE/Progression, Phase, Watch-Sync, Wochen-Update — liegt jetzt im Workout-Tab unter „Fortschritt“). Die bisherige kompakte „Belastung“-Card im Fortschritt-Tab entfällt (vom vollen Panel abgelöst; `status`-State in Workout.tsx entfernt).
