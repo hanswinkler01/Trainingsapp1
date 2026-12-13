@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, todayISO, type AdaptationStatus, type Gamification, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
+import { api, todayISO, type Gamification, type WorkoutEntry, type WorkoutLogRow, type ScheduleInfo } from '../api';
 import { CFG } from '../../shared/config';
 import { adjustWorkout } from '../../shared/algorithm.js';
 import { UpcomingPlan } from './UpcomingPlan';
@@ -8,6 +8,7 @@ import { WorkoutSession } from './WorkoutSession';
 import { CardioPanel } from './CardioPanel';
 import { MobilityPanel } from './MobilityPanel';
 import { LearningPanel } from './LearningPanel';
+import { AdaptationPanel } from './RecoveryPanel';
 import { Card, Btn, Btn3d, Input3d, Select3d } from './components';
 
 /**
@@ -43,7 +44,6 @@ export function Workout() {
   const [pullFrom, setPullFrom] = useState('');
   // V2 §5: Tabs Kraft | Cardio | Mobility | Fortschritt
   const [sub, setSub] = useState<SubTab>('kraft');
-  const [status, setStatus] = useState<AdaptationStatus | null>(null);
   const [gam, setGam] = useState<Gamification | null>(null);
 
   const loadOverview = () => {
@@ -71,10 +71,9 @@ export function Workout() {
     loadOverview();
   }, []);
 
-  // Fortschritt-Tab: Adaptations-Status + Gamification nachladen (V2 §5)
+  // Fortschritt-Tab: Gamification nachladen (V2 §5) — Belastungssteuerung lädt AdaptationPanel selbst
   useEffect(() => {
     if (sub !== 'fortschritt') return;
-    api.getAdaptationStatus().then(setStatus).catch(console.error);
     api.getGamification().then(setGam).catch(console.error);
   }, [sub]);
 
@@ -284,51 +283,8 @@ export function Workout() {
           )}
 
           {/* Belastungssteuerung: ACWR, Woche/Phase, Cardio/Mobility 7d */}
-          {status && (
-            <Card compact className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">Belastung</h2>
-                <span
-                  className={`badge badge-soft ${
-                    status.acwr == null
-                      ? ''
-                      : status.acwr > status.params.acwr_hoch
-                        ? 'badge-warning'
-                        : status.acwr < CFG.ADAPTATION.sweetSpot[0]
-                          ? 'badge-info'
-                          : 'badge-success'
-                  }`}
-                >
-                  {status.acwr == null ? 'ACWR —' : `ACWR ${status.acwr.toFixed(2)}`}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-btn bg-base-200/60 p-2">
-                  <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Woche</p>
-                  <p className="font-mono text-sm font-bold">
-                    {status.woche} · <span className={status.preview.phase === 'deload' ? 'text-warning' : 'text-success'}>{status.preview.phase}</span>
-                  </p>
-                </div>
-                <div className="rounded-btn bg-base-200/60 p-2">
-                  <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Akut (7d)</p>
-                  <p className="font-mono text-sm font-bold">{Math.round(status.acute)}</p>
-                </div>
-                <div className="rounded-btn bg-base-200/60 p-2">
-                  <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Chronisch</p>
-                  <p className="font-mono text-sm font-bold">{Math.round(status.chronic)}</p>
-                </div>
-              </div>
-              {(status.cardio7d.sessions > 0 || status.mobility7d.sessions > 0) && (
-                <p className="text-xs text-base-content/60">
-                  7 Tage — Cardio: {status.cardio7d.sessions} Sessions · {Math.round(status.cardio7d.trimp)} TRIMP · Mobility:{' '}
-                  {status.mobility7d.sessions} Sessions · {status.mobility7d.min} min
-                </p>
-              )}
-              {status.preview.reasons.length > 0 && !status.currentWeek && (
-                <p className="text-xs text-base-content/60">Vorschau Wochen-Update: {status.preview.reasons.join(' · ')}</p>
-              )}
-            </Card>
-          )}
+          {/* Belastungssteuerung (ACWR, Phase, Wochen-Update) — von der Heute-Seite hierher verschoben */}
+          <AdaptationPanel />
 
           {/* Gamification: Level + Badges */}
           {gam && (

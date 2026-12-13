@@ -12,7 +12,7 @@ import {
   type ScheduleInfo,
 } from '../api';
 import { estimateExerciseMinutes, epley1RM, LIFT_EXERCISE_IDS, percentileOf, trimpLoad } from '../../shared/algorithm.js';
-import { RecoveryPanel } from './RecoveryPanel';
+import { CheckinPanel } from './RecoveryPanel';
 import { Card, Btn } from './components';
 import { IconFlame, IconUser, IconDumbbell } from './icons';
 
@@ -305,8 +305,8 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
         )}
       </Card>
 
-      {/* Check-in (Schlaf/Muskelkater) + Belastungssteuerung (ACWR, Wochen-Update) — Spec §5.2 */}
-      <RecoveryPanel />
+      {/* Täglicher Check-in (Schlaf/Gewicht/Muskelkater) — Spec §5.2; Belastungssteuerung (ACWR/Wochen-Update) liegt unter Workout → Fortschritt */}
+      <CheckinPanel />
 
       {/* KPI-Karten: Maximalkraft & bewegtes Volumen — gehighlightet (tinted + Glow-Kennzahl + großer Chart) */}
       <section className="grid grid-cols-2 gap-3">

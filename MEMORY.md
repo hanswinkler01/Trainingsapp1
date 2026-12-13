@@ -201,6 +201,10 @@ Stand: 2026-12-13 ~23:00 CET · Branch `feat/app-core` @ `67049ec` (gepusht) · 
 - UI: Hinweis unter dem Gewichtsfeld im Check-in („Wird automatisch ins Profil übernommen und im Gewichtsverlauf getrackt“).
 - Neuer Test `tests/checkinWeight.test.ts` (Route-Level mit Express + FITNESS_DB-Temp-DB): 3 Tests — weight_logs+Profil+Upsert, kein Eintrag ohne gewicht_kg, Überschreiben bei erneutem Check-in. **116 Tests grün (6 Dateien)**, typecheck, build; v1.0.8 / Code 8 deployt (APK 6.654.331 B), live verifiziert (app-version.json Code 8, APK 200, Bundle enthält den Hinweis).
 
+## UI 2026-12-13 — Belastungssteuerung von „Heute“ nach Workout → „Fortschritt“ verschoben
+- `RecoveryPanel.tsx` in zwei Komponenten gesplittet: `CheckinPanel` (täglicher Check-in — bleibt auf der Heute-Seite) und `AdaptationPanel` (Belastungssteuerung in Klartext: ACWR, Schlaf/Kater/RPE/Progression, Phase, Watch-Sync, Wochen-Update — liegt jetzt im Workout-Tab unter „Fortschritt“). Die bisherige kompakte „Belastung“-Card im Fortschritt-Tab entfällt (vom vollen Panel abgelöst; `status`-State in Workout.tsx entfernt).
+- SW-Cache `traningsapp-v31` → `traningsapp-v32` (UI-Änderung).
+
 ## Fix 2026-12-13 — KPI-Karten hervorgehoben + Sparkline-Charts leuchtend orange statt grau
 - KPI-Karten Maximalkraft/Volumen im Dashboard: `card--tinted`, `.eyebrow`-Label, Kennzahl `glow-text text-lg font-mono font-bold`, Sparkline `h-12` mit Endpunkt, Verlaufslabel (erster → letzter Wert) (Commit `9585400`).
 - **Bug**: SVG-Attribute `stroke="var(--p)"` / `fill="var(--p)"` — DaisyUI speichert `--p` als oklch-**Kanal**, das ist kein gültiger Farbwert → Charts renderten grau auf grau. Fix: Klassen in `design-mci/components.css` (`.spark-line` / `.spark-area` / `.spark-dot` = `oklch(var(--p))`, Dot mit `drop-shadow(var(--glow-shadow-sm))`, `.spark-grid` = `oklch(var(--b3))`) + 3 Gitternetz-Linien in der Sparkline; DESIGN_SYSTEM.md §6 „Mini-Charts" ergänzt. Gilt für alle Sparklines (auch Cardio/TRIMP).
