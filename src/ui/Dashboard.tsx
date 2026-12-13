@@ -34,16 +34,21 @@ function iso(d: Date): string {
 }
 
 /** Kleine SVG-Linie für die Mini-Charts. */
-function Sparkline({ data }: { data: number[] }) {
-  if (data.length < 2) return <div className="h-9 w-full" />;
+function Sparkline({ data, className = 'h-9' }: { data: number[]; className?: string }) {
+  if (data.length === 0)
+    return <div className={`flex ${className} w-full items-center text-xs text-base-content/40`}>noch keine Daten</div>;
   const max = Math.max(...data, 1);
   const min = Math.min(...data, 0);
-  const pts = data
-    .map((v, i) => `${((i / (data.length - 1)) * 100).toFixed(1)},${(32 - ((v - min) / (max - min || 1)) * 26).toFixed(1)}`)
-    .join(' ');
+  const x = (i: number) => (data.length === 1 ? 50 : (i / (data.length - 1)) * 100).toFixed(1);
+  const y = (v: number) => (32 - ((v - min) / (max - min || 1)) * 26).toFixed(1);
+  const pts = data.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const area = `0,34 ${pts} 100,34`;
+  const last = data.length - 1;
   return (
-    <svg viewBox="0 0 100 34" className="h-9 w-full" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={pts} fill="none" stroke="var(--p)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 100 34" className={`${className} w-full`} preserveAspectRatio="none" aria-hidden="true">
+      <polygon points={area} fill="var(--p)" opacity="0.18" />
+      <polyline points={pts} fill="none" stroke="var(--p)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={x(last)} cy={y(data[last]!)} r="2.5" fill="var(--p)" />
     </svg>
   );
 }
@@ -291,12 +296,19 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
       {/* Check-in (Schlaf/Muskelkater) + Belastungssteuerung (ACWR, Wochen-Update) — Spec §5.2 */}
       <RecoveryPanel />
 
-      {/* Mini-Charts */}
+      {/* KPI-Karten: Maximalkraft & bewegtes Volumen — gehighlightet (tinted + Glow-Kennzahl + großer Chart) */}
       <section className="grid grid-cols-2 gap-3">
-        <Card compact>
-          <p className="text-xs text-base-content/50">Maximalkraft</p>
-          <p className="text-sm font-bold">{charts.e1rm.length > 0 ? `${charts.e1rm[charts.e1rm.length - 1]} kg` : '—'}</p>
-          <Sparkline data={charts.e1rm} />
+        <Card compact variant="tinted">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <p className="eyebrow">Maximalkraft</p>
+            <p className="ml-auto font-mono text-xs text-base-content/40">
+              {charts.e1rm.length > 0 ? `${charts.e1rm[0]} → ${charts.e1rm[charts.e1rm.length - 1]} kg` : ''}
+            </p>
+          </div>
+          <p className="glow-text mt-1 text-lg font-mono font-bold">
+            {charts.e1rm.length > 0 ? `${charts.e1rm[charts.e1rm.length - 1]} kg` : '—'}
+          </p>
+          <Sparkline data={charts.e1rm} className="mt-2 h-12" />
           {liftLevels.length > 0 && (
             <ul className="mt-2 space-y-1 border-t border-base-300 pt-2">
               {liftLevels.map((l) => (
@@ -316,10 +328,17 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
             </p>
           )}
         </Card>
-        <Card compact>
-          <p className="text-xs text-base-content/50">Volumen</p>
-          <p className="text-sm font-bold">{charts.tonnage.length > 0 ? `${charts.tonnage[charts.tonnage.length - 1]} t` : '—'}</p>
-          <Sparkline data={charts.tonnage} />
+        <Card compact variant="tinted">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <p className="eyebrow">Volumen</p>
+            <p className="ml-auto font-mono text-xs text-base-content/40">
+              {charts.tonnage.length > 0 ? `${charts.tonnage[0]} → ${charts.tonnage[charts.tonnage.length - 1]} t` : ''}
+            </p>
+          </div>
+          <p className="glow-text mt-1 text-lg font-mono font-bold">
+            {charts.tonnage.length > 0 ? `${charts.tonnage[charts.tonnage.length - 1]} t` : '—'}
+          </p>
+          <Sparkline data={charts.tonnage} className="mt-2 h-12" />
         </Card>
       </section>
 
