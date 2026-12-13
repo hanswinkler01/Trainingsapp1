@@ -7,6 +7,7 @@ import { WeekStrip } from './WeekStrip';
 import { WorkoutSession } from './WorkoutSession';
 import { CardioPanel } from './CardioPanel';
 import { MobilityPanel } from './MobilityPanel';
+import { LearningPanel } from './LearningPanel';
 import { Card, Btn, Btn3d, Input3d, Select3d } from './components';
 
 /**
@@ -124,6 +125,9 @@ export function Workout() {
     const adjusted = adjustWorkout(todayPlan.exercises, 60, 4, 1).exercises as (WorkoutEntry & { sets: number; dropped: boolean })[];
     return adjusted.every((e) => {
       if (e.dropped) return true;
+      // Cardio/Mobility-Sessions werden nicht als Sätze in workout_logs geloggt
+      // (cardio_logs/mobility_logs) — sie dürfen „abgeschlossen“ nicht blockieren
+      if (e.kategorie === 'cardio' || (e.kategorie === 'mobility' && e.dauer_min != null)) return true;
       for (let i = 1; i <= e.sets; i++) if (!logged.has(`${e.id}#${i}`)) return false;
       return true;
     });
@@ -363,6 +367,9 @@ export function Workout() {
               </ul>
             </Card>
           )}
+
+          {/* Lernkurve (user_params-Historie) — von der Heute-Seite hierher verschoben */}
+          <LearningPanel />
         </>
       )}
 

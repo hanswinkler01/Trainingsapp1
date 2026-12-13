@@ -12,8 +12,9 @@ import { Card, Btn, Input3d } from './components';
  * gespeicherter Tauschs/Entfernungen). Übungen können schon im Voraus getauscht
  * (⇄ → Alternativen), per Drag & Drop umsortiert (⠿ Griff, Maus + Touch —
  * wird pro Datum in workout_order gespeichert) oder ganz aus dem Tag entfernt
- * werden (✕, serverseitig pro Datum gespeichert, ↺ holt sie zurück). Außerdem
- * kann der Trainingstag direkt hier auf ein anderes Datum verschoben werden.
+ * werden (✕, serverseitig pro Datum gespeichert, ↺ holt sie zurück), ad-hoc ergänzt
+ * (＋ → workout_adds, auch eigene Übungen anlegen) — und der Trainingstag kann direkt
+ * hier auf ein anderes Datum verschoben werden.
  * Am Trainingstag selbst greifen dann nur noch die Check-in-Slider.
  */
 
@@ -22,6 +23,8 @@ interface DayPlanData {
   exercises: WorkoutEntry[];
   swaps: SwapRow[];
   drops: DropRow[];
+  /** V2a: ad-hoc hinzugefügte Übungen des Tages */
+  adds?: DropRow[];
 }
 
 function DayPlan({ date }: { date: string }) {
@@ -31,6 +34,10 @@ function DayPlan({ date }: { date: string }) {
   const [loading, setLoading] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [showDrops, setShowDrops] = useState(false);
+  // V2a: Ad-hoc-Übung zum Tag hinzufügen (Picker über alle Übungen + eigene anlegen)
+  const [addOpen, setAddOpen] = useState(false);
+  const [allEx, setAllEx] = useState<ExerciseRow[]>([]);
+  const [addLoading, setAddLoading] = useState(false);
   // lokale Reihenfolge (Drag&Drop) — wird aus dem Server-Plan synchronisiert
   const [items, setItems] = useState<WorkoutEntry[] | null>(null);
 
@@ -117,6 +124,30 @@ function DayPlan({ date }: { date: string }) {
     }
   };
 
+  // V2a: beliebige Übung ad hoc zu diesem Tag hinzufügen (workout_adds)
+  const openAdd = async () => {
+    setAddOpen(true);
+    setAddLoading(true);
+    try {
+      const r = await api.getExercises();
+      setAllEx(r.exercises);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAddLoading(false);
+    }
+  };
+
+  const doAdd = async (exId: string) => {
+    try {
+      await api.addWorkoutAdd(exId, date);
+      setAddOpen(false);
+      await load();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   if (!plan) return <p className="px-3 py-2 text-xs text-base-content/50">lade…</p>;
 
   const shown = showAll ? base : base.slice(0, 10);
@@ -168,6 +199,9 @@ function DayPlan({ date }: { date: string }) {
                     ⇄ statt {swapToMe.from_name}
                   </span>
                 )}
+                {(ex as unknown as { added_at?: string }).added_at && (
+                  <span className="badge badge-soft badge-secondary badge-xs mt-0.5">+ hinzugefügt</span>
+                )}
                 <span className="block text-xs text-base-content/50">
                   {ex.kategorie === 'cardio'
                     ? `Cardio · ${ex.dauer_min ?? '?'} min${ex.hf_ziel != null ? ` · HF ≤ ${ex.hf_ziel}` : ''}`
@@ -214,6 +248,23 @@ function DayPlan({ date }: { date: string }) {
           loading={loading}
           onSelect={(a) => void doSwap(swapFor, a.id)}
           onClose={() => setSwapFor(null)}
+          allowCreate
+          onCreated={(ex) => void doSwap(swapFor, ex.id)}
+        />
+      )}
+      {/* V2a: beliebige Übung ad hoc zu diesem Tag hinzufügen (auch im Voraus planbar) */}
+      <Btn variant="outline" size="xs" className="mt-1 w-full" onClick={() => void openAdd()}>
+        ＋ Übung zu diesem Tag hinzufügen…
+      </Btn>
+      {addOpen && (
+        <ExercisePicker
+          title="Übung zu diesem Tag hinzufügen"
+          items={allEx}
+          loading={addLoading}
+          onSelect={(a) => void doAdd(a.id)}
+          onClose={() => setAddOpen(false)}
+          allowCreate
+          onCreated={(ex) => void doAdd(ex.id)}
         />
       )}
       {plan.exercises.length > 10 && (
@@ -280,8 +331,8 @@ export function UpcomingPlan({
     <Card compact>
       <h2 className="font-semibold">Bevorstehende Trainings</h2>
       <p className="mt-0.5 text-xs text-base-content/60">
-        Woche vorplanen: Trainingstage verschieben, Übungen tauschen/entfernen oder per Drag &amp; Drop (⠿) umsortieren —
-        am Trainingstag selbst nur noch Zeit, Energie und Muskelkater einstellen.
+        Woche vorplanen: Trainingstage verschieben, Übungen tauschen/entfernen/hinzufügen (＋) oder per Drag &amp; Drop (⠿)
+        umsortieren — am Trainingstag selbst nur noch Zeit, Energie und Muskelkater einstellen.
       </p>
       <ul className="mt-2 divide-y divide-base-300 rounded-btn border border-base-300">
         {upcoming.map((u) => {

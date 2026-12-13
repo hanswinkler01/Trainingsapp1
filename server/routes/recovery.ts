@@ -22,6 +22,7 @@ import {
   weekIndexOf,
 } from '../../shared/algorithm.js';
 import { CFG } from '../../shared/config.ts';
+import { applyWeightChange } from './profile.ts';
 import { todayISO } from './weight.ts';
 
 /**
@@ -30,6 +31,8 @@ import { todayISO } from './weight.ts';
  * GET    /api/recovery/body-metrics           — alle Einträge des Users, aufsteigend
  * POST   /api/recovery/body-metrics           — Upsert pro Tag { date?, schlaf_h?, hrv_ms?,
  *                                               schritte?, gewicht_kg?, muskelkater?, quelle? }
+ *                                               gewicht_kg landet zusätzlich in weight_logs;
+ *                                               für heute auch in user_profile.weight_kg + Ziel-Neuberechnung
  * DELETE /api/recovery/body-metrics/:date     — Eintrag eines Tages löschen
  * GET    /api/recovery/status                 — Adaptations-Status: ACWR (7d/28d), RPE-Ø,
  *                                               Schlaf-/Kater-Ø, user_params, Guardrails,
@@ -241,6 +244,14 @@ recoveryRouter.post('/body-metrics', (req, res, next) => {
          gewicht_kg = excluded.gewicht_kg, muskelkater = excluded.muskelkater, quelle = excluded.quelle,
          created_at = datetime('now')`,
     ).run(userId, date, merged.schlaf_h, merged.hrv_ms, merged.schritte, merged.gewicht_kg, merged.muskelkater, merged.quelle);
+    // Gewicht aus dem Check-in ans Tracking koppeln: weight_logs-Upsert + (für heute) Profil-Gewicht & Ziele
+    if (gewichtKg != null) {
+      db.prepare(
+        `INSERT INTO weight_logs (user_id, date, weight_kg) VALUES (?, ?, ?)
+         ON CONFLICT(user_id, date) DO UPDATE SET weight_kg = excluded.weight_kg, created_at = datetime('now')`,
+      ).run(userId, date, gewichtKg);
+      if (date === todayISO()) applyWeightChange(db, userId, gewichtKg);
+    }
     const row = db.prepare('SELECT * FROM body_metrics WHERE user_id = ? AND date = ?').get(userId, date);
     res.status(201).json({ entry: row });
   } catch (err) {

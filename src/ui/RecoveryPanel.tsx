@@ -1,28 +1,19 @@
 import { useEffect, useState } from 'react';
-import { api, todayISO, type AdaptationStatus, type LearningResponse, type MuscleLearningResponse } from '../api';
+import { api, todayISO, type AdaptationStatus } from '../api';
 import { isNativeApp, readWatchLastDays } from '../healthConnect';
 import { CFG } from '../../shared/config';
 import { Card, Btn3d, Chip3d, Input3d } from './components';
 
-const MUSCLE_LABELS: Record<string, string> = {
-  chest: 'Brust',
-  back: 'Rücken',
-  legs: 'Beine',
-  shoulders: 'Schultern',
-  arms: 'Arme',
-  core: 'Core',
-  cardio: 'Cardio',
-};
-
 /**
- * RecoveryPanel — V1 des mitlernenden Algorithmus (Spec §5.2 + body_metrics).
+ * RecoveryPanel — Check-in + Belastungssteuerung (Spec §5.2 + body_metrics), auf der „Heute“-Seite.
  *
- * - Check-in: tägliche body_metrics manuell eintragen (Schlaf, Muskelkater 0–3;
+ * - Check-in: tägliche body_metrics manuell eintragen (Schlaf, Gewicht, Muskelkater 0–3;
  *   optional HRV/Schritte) — Upsert pro Tag, Watch-Daten (V2) bleiben unberührt.
- * - Adaptations-Status: ACWR (7-Tage-Summe / 28-Tage-Ø), RPE-Ø, Schlaf-/Kater-Ø,
- *   Guardrails, laufende Woche (Phase aufbau/deload) und Deload-Vorschau.
+ * - Belastungssteuerung in Klartext: ACWR = Belastung letzte 7 Tage im Verhältnis zum
+ *   Ø der letzten 4 Wochen (0,8–1,3 = Sweet Spot, darüber Deload) + Schlaf/Kater/Progression.
  * - "Wochen-Update ausführen": POST /api/recovery/week-update — legt die
  *   plan_weeks-Zeile an und lernt user_params (progressionsrate, Schwellen).
+ * - Die Lernkurve (user_params-Historie) liegt im Workout-Tab unter „Fortschritt“ (LearningPanel).
  */
 
 const KATER_LABELS = ['keiner', 'leicht', 'mittel', 'stark'];
@@ -38,9 +29,8 @@ const fmt = (v: number | null, digits = 1) => (v == null ? '—' : v.toFixed(dig
 
 export function RecoveryPanel() {
   const [status, setStatus] = useState<AdaptationStatus | null>(null);
-  const [learning, setLearning] = useState<LearningResponse | null>(null);
-  const [muscleLearning, setMuscleLearning] = useState<MuscleLearningResponse | null>(null);
   const [schlaf, setSchlaf] = useState('');
+  const [gewicht, setGewicht] = useState('');
   const [kater, setKater] = useState<number | null>(null);
   const [hrv, setHrv] = useState('');
   const [schritte, setSchritte] = useState('');
@@ -54,8 +44,6 @@ export function RecoveryPanel() {
 
   const load = () => {
     api.getAdaptationStatus().then(setStatus).catch(console.error);
-    api.getLearning().then(setLearning).catch(console.error); // V3: Lern-Historie (Spec §5.3)
-    api.getMuscleLearning().then(setMuscleLearning).catch(console.error); // V3: per-Muskelgruppen-Raten
   };
 
   useEffect(() => {
@@ -66,6 +54,7 @@ export function RecoveryPanel() {
   useEffect(() => {
     if (status?.bodyToday) {
       setSchlaf(status.bodyToday.schlaf_h != null ? String(status.bodyToday.schlaf_h) : '');
+      setGewicht(status.bodyToday.gewicht_kg != null ? String(status.bodyToday.gewicht_kg) : '');
       setKater(status.bodyToday.muskelkater);
       setHrv(status.bodyToday.hrv_ms != null ? String(status.bodyToday.hrv_ms) : '');
       setSchritte(status.bodyToday.schritte != null ? String(status.bodyToday.schritte) : '');
@@ -79,6 +68,7 @@ export function RecoveryPanel() {
       await api.saveBodyMetric({
         date: todayISO(),
         schlaf_h: schlaf === '' ? null : Number(schlaf),
+        gewicht_kg: gewicht === '' ? null : Number(gewicht),
         muskelkater: kater,
         hrv_ms: hrv === '' ? null : Number(hrv),
         schritte: schritte === '' ? null : Number(schritte),
@@ -151,21 +141,37 @@ export function RecoveryPanel() {
               onChange={(e) => setSchlaf(e.target.value)}
             />
           </label>
-          <div>
-            <span className="text-xs text-base-content/60">Muskelkater</span>
-            <div className="mt-1 flex gap-1">
-              {[0, 1, 2, 3].map((k) => (
-                <Chip3d
-                  key={k}
-                  pressed={kater === k}
-                  className="flex-1 px-1 py-1.5 text-xs"
-                  onClick={() => setKater(k)}
-                  title={KATER_LABELS[k]}
-                >
-                  {k}
-                </Chip3d>
-              ))}
-            </div>
+          <label className="block">
+            <span className="text-xs text-base-content/60">Gewicht (kg)</span>
+            <Input3d
+              type="number"
+              step="0.1"
+              min="20"
+              max="500"
+              className="mt-1 w-full no-spinner"
+              placeholder="z. B. 82,5"
+              value={gewicht}
+              onChange={(e) => setGewicht(e.target.value)}
+            />
+            <span className="mt-1 block text-[11px] text-base-content/50">
+              Wird automatisch ins Profil übernommen und im Gewichtsverlauf (Profil → Wiegen) getrackt.
+            </span>
+          </label>
+        </div>
+        <div>
+          <span className="text-xs text-base-content/60">Muskelkater</span>
+          <div className="mt-1 flex gap-1">
+            {[0, 1, 2, 3].map((k) => (
+              <Chip3d
+                key={k}
+                pressed={kater === k}
+                className="flex-1 px-1 py-1.5 text-xs"
+                onClick={() => setKater(k)}
+                title={KATER_LABELS[k]}
+              >
+                {k}
+              </Chip3d>
+            ))}
           </div>
         </div>
         <details className="text-sm">
@@ -206,26 +212,28 @@ export function RecoveryPanel() {
           <h2 className="font-semibold">Belastungssteuerung</h2>
           <span className={badge.cls}>{badge.text}</span>
         </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
+        {/* Klartext statt Rohwerten: ACWR = 7-Tage-Belastung im Verhältnis zum 4-Wochen-Schnitt */}
+        <p className="text-xs text-base-content/60">
+          Belastung letzte 7 Tage: <strong className="font-mono">{Math.round(status.acute)}</strong> · Ø letzte 4 Wochen:{' '}
+          <strong className="font-mono">{Math.round(status.chronic)}</strong> → Verhältnis (ACWR){' '}
+          <strong className="font-mono">{status.acwr == null ? '—' : status.acwr.toFixed(2)}</strong>
+          <br />
+          <span className="text-base-content/50">
+            0,8–1,3 = Sweet Spot (gut) · darüber zu viel auf einmal → Deload · darunter zu wenig Reiz
+          </span>
+        </p>
+        <div className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-btn bg-base-200/60 p-2">
-            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Akut (7 Tage)</p>
-            <p className="font-mono text-sm font-bold">{Math.round(status.acute)}</p>
-          </div>
-          <div className="rounded-btn bg-base-200/60 p-2">
-            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Chronisch (28d-Ø×7)</p>
-            <p className="font-mono text-sm font-bold">{Math.round(status.chronic)}</p>
-          </div>
-          <div className="rounded-btn bg-base-200/60 p-2">
-            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">RPE-Ø 7d</p>
-            <p className="font-mono text-sm font-bold">{fmt(status.rpeAvg)}</p>
-          </div>
-          <div className="rounded-btn bg-base-200/60 p-2">
-            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Schlaf-Ø</p>
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Schlaf-Ø 7d</p>
             <p className="font-mono text-sm font-bold">{status.schlafAvg == null ? '—' : `${fmt(status.schlafAvg)} h`}</p>
           </div>
           <div className="rounded-btn bg-base-200/60 p-2">
-            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Kater-Ø</p>
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Kater-Ø 7d</p>
             <p className="font-mono text-sm font-bold">{fmt(status.katerAvg)}</p>
+          </div>
+          <div className="rounded-btn bg-base-200/60 p-2">
+            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Ø Anstrengung (RPE)</p>
+            <p className="font-mono text-sm font-bold" title="10 = bis zum Muskelversagen">{fmt(status.rpeAvg)}</p>
           </div>
           <div className="rounded-btn bg-base-200/60 p-2">
             <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Progression</p>
@@ -237,7 +245,7 @@ export function RecoveryPanel() {
           <span className={`badge badge-soft badge-xs ${phase === 'deload' ? 'badge-warning' : 'badge-success'}`}>
             {phase === 'deload' ? `Deload (Volumen × ${status.currentWeek?.volume_factor ?? CFG.ADAPTATION.deloadVolumeFactor})` : 'Aufbau'}
           </span>{' '}
-          · Sweet Spot ACWR {CFG.ADAPTATION.sweetSpot[0]}–{CFG.ADAPTATION.sweetSpot[1]} · alle 4. Woche Deload (3+1)
+          · alle 4. Woche Deload (3+1)
         </p>
         {status.cardio7d.sessions > 0 && (
           <p className="text-xs text-base-content/60">
@@ -277,58 +285,6 @@ export function RecoveryPanel() {
           {running ? 'Woche wird aktualisiert…' : 'Wochen-Update ausführen'}
         </Btn3d>
       </Card>
-
-      {/* V3: Lernkurve — user_params aus den letzten 4–8 Wochen (Spec §5.3) */}
-      {learning && (
-        <Card compact className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Lernkurve</h2>
-            <span className="text-xs uppercase tracking-[0.14em] text-base-content/50">user_params</span>
-          </div>
-          <p className="text-xs text-base-content/60">
-            Progression {(learning.params.progressionsrate * 100).toFixed(1)} % · ACWR-Schwelle {learning.params.acwr_hoch} · RPE-Limit{' '}
-            {learning.params.rpe_limit}
-            {learning.learnedPreview.progressionsrate !== learning.params.progressionsrate && (
-              <span className="text-primary">
-                {' '}
-                → gelernt: {(learning.learnedPreview.progressionsrate * 100).toFixed(1)} %
-              </span>
-            )}
-          </p>
-          {learning.history.length > 0 ? (
-            <ul className="divide-y divide-base-300 text-xs">
-              {learning.history.map((h) => (
-                <li key={h.weekStart} className="flex items-center gap-2 py-1.5">
-                  <span className="w-16 font-mono text-base-content/50">Woche {h.woche}</span>
-                  <span className={`badge badge-soft badge-xs ${h.phase === 'deload' ? 'badge-warning' : 'badge-success'}`}>{h.phase}</span>
-                  <span className="font-mono text-base-content/70">ACWR {h.acwr == null ? '—' : h.acwr.toFixed(2)}</span>
-                  <span className="font-mono text-base-content/70">RPE {h.rpeAvg == null ? '—' : h.rpeAvg.toFixed(1)}</span>
-                  <span className={h.zieleErreicht ? 'text-success' : 'text-base-content/40'}>{h.zieleErreicht ? 'Ziel ✓' : 'Ziel ✗'}</span>
-                  {h.progressed && <span className="badge badge-soft badge-primary badge-xs">+Rate</span>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-base-content/50">Noch keine Wochen-Entscheidungen — nach dem ersten Wochen-Update lernt die App mit.</p>
-          )}
-          {muscleLearning && muscleLearning.groups.length > 0 && (
-            <div>
-              <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Pro Muskelgruppe (28 Tage)</p>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {muscleLearning.groups.map((g) => (
-                  <span
-                    key={g.muscle_group}
-                    className={`badge badge-soft badge-xs font-mono ${g.changed ? 'badge-primary' : ''}`}
-                    title={`${g.sets} Sätze · Ziel erreicht ${(g.successRatio == null ? 0 : g.successRatio * 100).toFixed(0)} %`}
-                  >
-                    {MUSCLE_LABELS[g.muscle_group] ?? g.muscle_group} {(g.learnedRate * 100).toFixed(1)} %
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </Card>
-      )}
     </>
   );
 }

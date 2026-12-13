@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-12 ~15:35 CET · Branch `feat/app-core` @ `44e06c8` · 95 Tests grün (5 Dateien) · Typecheck + Build grün · SW-Cache `traningsapp-v31` · deployt live · APK **v1.0.2 (versionCode 2)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
+Stand: 2026-12-13 ~01:40 CET · Branch `feat/app-core` (uncommitted) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.8 (versionCode 8)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -177,6 +177,29 @@ Stand: 2026-12-12 ~15:35 CET · Branch `feat/app-core` @ `44e06c8` · 95 Tests g
 - Ablauf wie v1.0.3: bump → apk:version → 113 Tests + typecheck + build → cap sync → gradle assembleDebug (JDK 21 temurin-21.jdk) → versionCode='4' 1.0.4, 6.655.119 Bytes → rsync (mit `--exclude data` + gradle-Buildordnern) + scp .env → compose up -d --build → docker cp APK nach /app/dist/app-debug.apk.
 - **Wichtig**: Prod-DB migriert/seeded NICHT automatisch beim Container-Start (getDb ist lazy) — `docker exec fitness-app node server/db.ts` (oder erster API-Request) stößt Schema+Migration+Seeds an. Ergebnis: 88 Übungen (61 kraft / 5 cardio / 22 mobility), muscle_secondary gefüllt, workout_adds/mobility_logs da.
 - Live verifiziert: /app-version.json Code 4, /app-debug.apk HTTP 200 (6.655.119 B), Homepage 200, neues Bundle enthält die UI-Strings, /api/exercises/search ohne Token → 401 (hinter requireUser). Wikipedia-Suche braucht User-Agent-Header (sonst 403).
+
+## APK v1.0.5 (Code 5) — Ad-hoc-Übungen auch im Wochenplan (13.12.2026)
+- UpcomingPlan (aufgeklappter Tag): Button „＋ Übung zu diesem Tag hinzufügen…“ → ExercisePicker über ALLE Übungen mit `allowCreate` (Online-Suche + eigene Übung anlegen); onSelect/onCreated → `POST /api/workouts/adds` (workout_adds) → reload; hinzugefügte Übungen zeigen Badge „+ hinzugefügt“; Entfernen weiterhin über ✕ (workout_drops). Tausch-Picker (⇄) im UpcomingPlan hat ebenfalls `allowCreate`. Session (WorkoutSession) hatte die Funktion bereits.
+- 113 Tests grün, typecheck, build. Release-Ablauf wie gehabt: bump → apk:version → build → cap sync → gradle (versionCode 5 / 1.0.5, 6.653.787 B) → rsync + compose up -d --build → docker cp APK. Live: /app-version.json Code 5, /app-debug.apk 200, Bundle enthält den neuen String.
+
+## APK v1.0.6 (Code 6) — ExercisePicker höher + Anlege-Formular einklappbar (13.12.2026)
+- Sheet war auf `max-h-[78vh]` begrenzt und das „Eigene Übung anlegen“-Formular nahm unten ~250 px → Liste gestaucht. Jetzt `max-h-[94dvh]`, Listenzeilen kompakter (`py-1.5`), und das Anlege-Formular ist standardmäßig eingeklappt („▶ Übung nicht dabei? Eigene anlegen…“ klappt es auf). Damit sieht man deutlich mehr Übungen auf einmal.
+- 113 Tests grün, typecheck, build. Release wie gehabt → v1.0.6 / Code 6 deployt, live verifiziert (app-version.json Code 6, APK 6.653.843 B, Bundle enthält `94dvh`).
+
+## APK v1.0.7 (Code 7) — „Heute“-Seite umgebaut (13.12.2026)
+- **Box 3 Workout-Karte**: Ruhetag → kein Button mehr, nur „Heute ist Ruhetag“ (Verschieben weiterhin im Workout-Tab). **Bugfix „Training starten“ nach absolviertem Training**: `todayDone` in Workout.tsx zählte Cardio/Mobility-Sessions (loggen nicht in workout_logs) als unerledigte Sätze → jetzt ausgeschlossen.
+- **Box 4 Check-in**: zusätzlich **Gewicht (kg)** neben Schlaf (body_metrics.gewicht_kg, vorbefüllt aus bodyToday).
+- **Box 5 Belastungssteuerung** in Klartext: „Belastung letzte 7 Tage X · Ø letzte 4 Wochen Y → ACWR Z“ + Erklärung Sweet Spot 0,8–1,3; Tiles reduziert auf Schlaf-Ø / Kater-Ø / Ø Anstrengung (RPE) / Progression (statt roher Akut/Chronisch-Werte).
+- **Box 6 Lernkurve** raus aus RecoveryPanel → neues `src/ui/LearningPanel.tsx`, liegt im Workout-Tab unter **Fortschritt**.
+- **Box 7/8 Charts**: Sparkline jetzt mit Fläche unter der Linie, Einzelpunkt als Punkt, „noch keine Daten“-Hinweis, Range-Label (erster → letzter Wert) bei Maximalkraft & Volumen.
+- **Box 10 Makros** aus der Heute-Seite entfernt (bleibt im Essen-Tab). Box 1 Kalender + Box 2 Task-Liste unverändert, Box 9 Level & Erfolge unverändert.
+- 113 Tests grün, typecheck, build; v1.0.7 / Code 7 deployt (APK 6.654.231 B), live verifiziert.
+
+## APK v1.0.8 (Code 8) — Check-in-Gewicht koppelt an Profil & Gewichtsverlauf (13.12.2026)
+- **Vorher**: Gewicht im täglichen Check-in landete nur in `body_metrics.gewicht_kg` (Tageswert) — NICHT in `weight_logs` (Gewichtsverlauf unter Profil → Wiegen) und NICHT in `user_profile.weight_kg`.
+- **Jetzt**: `POST /api/recovery/body-metrics` mit `gewicht_kg` upsert zusätzlich `weight_logs (user_id, date)` und ruft für heute `applyWeightChange()` (server/routes/profile.ts) auf → `user_profile.weight_kg` + Kalorienziel/Makros werden neu gerechnet (wie beim manuellen Wiegen in `POST /api/weight`). Check-ins ohne Gewicht ändern nichts am Profil.
+- UI: Hinweis unter dem Gewichtsfeld im Check-in („Wird automatisch ins Profil übernommen und im Gewichtsverlauf getrackt“).
+- Neuer Test `tests/checkinWeight.test.ts` (Route-Level mit Express + FITNESS_DB-Temp-DB): 3 Tests — weight_logs+Profil+Upsert, kein Eintrag ohne gewicht_kg, Überschreiben bei erneutem Check-in. **116 Tests grün (6 Dateien)**, typecheck, build; v1.0.8 / Code 8 deployt (APK 6.654.331 B), live verifiziert (app-version.json Code 8, APK 200, Bundle enthält den Hinweis).
 
 ## Offen / nächste Schritte
 - PR `feat/app-core` → `main` anlegen — siehe GitHub

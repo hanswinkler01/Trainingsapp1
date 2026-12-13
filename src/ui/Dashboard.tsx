@@ -12,7 +12,6 @@ import {
   type ScheduleInfo,
 } from '../api';
 import { estimateExerciseMinutes, epley1RM, LIFT_EXERCISE_IDS, percentileOf, trimpLoad } from '../../shared/algorithm.js';
-import { ProgressBar } from './ProgressBar';
 import { RecoveryPanel } from './RecoveryPanel';
 import { Card, Btn } from './components';
 import { IconFlame, IconUser, IconDumbbell } from './icons';
@@ -198,7 +197,6 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
 
   const goals = summary?.goals;
   const consumed = summary?.consumed ?? { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
-  const remaining = summary?.remaining;
   const doneSetsToday = logs.filter((l) => l.date === todayISO()).length;
   const isTrainingToday = schedule?.today.isTrainingDay ?? true;
 
@@ -274,23 +272,34 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
         </ul>
       </Card>
 
-      {/* Workout-Karte */}
+      {/* Workout-Karte — am Ruhetag ohne Button, nur Hinweis (Verschieben läuft über den Workout-Tab) */}
       <Card compact>
-        <button className="flex w-full items-center justify-between" onClick={() => onNavigate('workout')}>
-          <div className="text-left">
-            <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Krafttraining vom {todayISO()}</p>
-            <h2 className="mt-0.5 text-lg font-bold">{todayWorkout.label}</h2>
-            <p className="text-sm text-base-content/60">
-              {isTrainingToday
-                ? `${workout.length} Übungen · ${todayWorkout.dauer}`
-                : 'Heute ist Ruhetag — Training hierher verschiebbar'}
-            </p>
+        {isTrainingToday ? (
+          <>
+            <button className="flex w-full items-center justify-between" onClick={() => onNavigate('workout')}>
+              <div className="text-left">
+                <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Krafttraining vom {todayISO()}</p>
+                <h2 className="mt-0.5 text-lg font-bold">{todayWorkout.label}</h2>
+                <p className="text-sm text-base-content/60">
+                  {workout.length} Übungen · {todayWorkout.dauer}
+                </p>
+              </div>
+              <IconDumbbell size={20} />
+            </button>
+            <Btn variant="primary" className="mt-3 w-full" onClick={() => onNavigate('workout')}>
+              Training anzeigen
+            </Btn>
+          </>
+        ) : (
+          <div className="flex w-full items-center justify-between">
+            <div className="text-left">
+              <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">Krafttraining vom {todayISO()}</p>
+              <h2 className="mt-0.5 text-lg font-bold">{todayWorkout.label}</h2>
+              <p className="text-sm text-base-content/60">Heute ist Ruhetag</p>
+            </div>
+            <IconDumbbell size={20} />
           </div>
-          <IconDumbbell size={20} />
-        </button>
-        <Btn variant="primary" className="mt-3 w-full" onClick={() => onNavigate('workout')}>
-          {isTrainingToday ? 'Training anzeigen' : 'Training verschieben'}
-        </Btn>
+        )}
       </Card>
 
       {/* Check-in (Schlaf/Muskelkater) + Belastungssteuerung (ACWR, Wochen-Update) — Spec §5.2 */}
@@ -393,19 +402,6 @@ export function Dashboard({ profile, onNavigate }: { profile: ProfileRow; onNavi
         </Card>
       )}
 
-      {/* Makros */}
-      {goals && (
-        <Card compact className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Makros</h2>
-            <span className="badge badge-soft font-mono">{remaining ? `${Math.round(remaining.kcal)} kcal übrig` : ''}</span>
-          </div>
-          <ProgressBar label="Kalorien" consumed={consumed.kcal} goal={goals.kcal} unit="kcal" />
-          <ProgressBar label="Protein" consumed={consumed.proteinG} goal={goals.proteinG} unit="g" />
-          <ProgressBar label="Carbs" consumed={consumed.carbsG} goal={goals.carbsG} unit="g" />
-          <ProgressBar label="Fett" consumed={consumed.fatG} goal={goals.fatG} unit="g" />
-        </Card>
-      )}
     </div>
   );
 }
