@@ -196,6 +196,10 @@ Immer `.card` — enthält bereits `rounded-box border border-base-300 bg-base-1
 
 `.badge` = Pill (`rounded-full`), `font-mono text-xs font-semibold uppercase tracking-wide`; `.badge-soft` = Primary-Tint. Status: `badge-success` / `badge-warning` / `badge-error` (nur Validierung) / `badge-info` (neutral). `.eyebrow` = Mono, Primary, uppercase, `tracking-[0.14em]` über Überschriften.
 
+### Mini-Charts (Sparkline)
+
+`.spark-line` / `.spark-area` / `.spark-dot` = `oklch(var(--p))` (Linie, Fläche, Endpunkt mit `drop-shadow(var(--glow-shadow-sm))`); `.spark-grid` = `oklch(var(--b3))` (Gitternetz). **Nie** `stroke="var(--p)"` / `fill="var(--p)"` als SVG-Attribut verwenden — `--p` ist nur der oklch-Kanal, kein gültiger Farbwert; das rendert grau/schwarz statt Primary.
+
 ### Modals / Overlays (Z-Skala verbindlich)
 
 | Ebene | z | Pattern |

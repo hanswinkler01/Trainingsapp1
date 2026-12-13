@@ -108,6 +108,13 @@
   .range-primary::-webkit-slider-thumb { box-shadow: 0 0 10px color-mix(in srgb, oklch(var(--p)) 60%, transparent); }
   .range-primary::-moz-range-thumb { box-shadow: 0 0 10px color-mix(in srgb, oklch(var(--p)) 60%, transparent); }
 
+  /* Mini-Charts (Sparkline): VOLLE Theme-Farben — var(--p) allein ist nur der oklch-Kanal!
+     In SVG-Attributen (stroke="var(--p)") ist das ein ungültiger Farbwert → rendert grau/schwarz. */
+  .spark-grid { stroke: oklch(var(--b3)); }
+  .spark-area { fill: oklch(var(--p)); }
+  .spark-line { stroke: oklch(var(--p)); }
+  .spark-dot { fill: oklch(var(--p)); filter: drop-shadow(var(--glow-shadow-sm)); }
+
   /* ── 3D-Buttons („Clay") für primäre CTAs ─────────────────────
      Harte Kante unten in abgedunkeltem Orange, Inset-Highlight oben,
      schwarzer Schatten + dezenter Orange-Glow. :active fährt die Kante ein. */

@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-13 ~01:40 CET · Branch `feat/app-core` (uncommitted) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.8 (versionCode 8)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
+Stand: 2026-12-13 ~23:00 CET · Branch `feat/app-core` @ `67049ec` (gepusht) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.8 (versionCode 8)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
@@ -200,6 +200,11 @@ Stand: 2026-12-13 ~01:40 CET · Branch `feat/app-core` (uncommitted) · 116 Test
 - **Jetzt**: `POST /api/recovery/body-metrics` mit `gewicht_kg` upsert zusätzlich `weight_logs (user_id, date)` und ruft für heute `applyWeightChange()` (server/routes/profile.ts) auf → `user_profile.weight_kg` + Kalorienziel/Makros werden neu gerechnet (wie beim manuellen Wiegen in `POST /api/weight`). Check-ins ohne Gewicht ändern nichts am Profil.
 - UI: Hinweis unter dem Gewichtsfeld im Check-in („Wird automatisch ins Profil übernommen und im Gewichtsverlauf getrackt“).
 - Neuer Test `tests/checkinWeight.test.ts` (Route-Level mit Express + FITNESS_DB-Temp-DB): 3 Tests — weight_logs+Profil+Upsert, kein Eintrag ohne gewicht_kg, Überschreiben bei erneutem Check-in. **116 Tests grün (6 Dateien)**, typecheck, build; v1.0.8 / Code 8 deployt (APK 6.654.331 B), live verifiziert (app-version.json Code 8, APK 200, Bundle enthält den Hinweis).
+
+## Fix 2026-12-13 — KPI-Karten hervorgehoben + Sparkline-Charts leuchtend orange statt grau
+- KPI-Karten Maximalkraft/Volumen im Dashboard: `card--tinted`, `.eyebrow`-Label, Kennzahl `glow-text text-lg font-mono font-bold`, Sparkline `h-12` mit Endpunkt, Verlaufslabel (erster → letzter Wert) (Commit `9585400`).
+- **Bug**: SVG-Attribute `stroke="var(--p)"` / `fill="var(--p)"` — DaisyUI speichert `--p` als oklch-**Kanal**, das ist kein gültiger Farbwert → Charts renderten grau auf grau. Fix: Klassen in `design-mci/components.css` (`.spark-line` / `.spark-area` / `.spark-dot` = `oklch(var(--p))`, Dot mit `drop-shadow(var(--glow-shadow-sm))`, `.spark-grid` = `oklch(var(--b3))`) + 3 Gitternetz-Linien in der Sparkline; DESIGN_SYSTEM.md §6 „Mini-Charts" ergänzt. Gilt für alle Sparklines (auch Cardio/TRIMP).
+- Deploy: rsync (ohne `data/` — 797M-Roh-CSV, Server braucht nur `public/opl-percentiles.json`) + `docker compose up -d --build`; live verifiziert (neues Hash-Bundle enthält `spark-line`/`glow-text mt-1 text-lg font-mono font-bold`).
 
 ## Offen / nächste Schritte
 - PR `feat/app-core` → `main` anlegen — siehe GitHub

@@ -45,9 +45,12 @@ function Sparkline({ data, className = 'h-9' }: { data: number[]; className?: st
   const last = data.length - 1;
   return (
     <svg viewBox="0 0 100 34" className={`${className} w-full`} preserveAspectRatio="none" aria-hidden="true">
-      <polygon points={area} fill="var(--p)" opacity="0.18" />
-      <polyline points={pts} fill="none" stroke="var(--p)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={x(last)} cy={y(data[last]!)} r="2.5" fill="var(--p)" />
+      {[8, 17, 26].map((gy) => (
+        <line key={gy} x1="0" y1={gy} x2="100" y2={gy} className="spark-grid" strokeWidth="0.4" opacity="0.55" />
+      ))}
+      <polygon points={area} className="spark-area" opacity="0.22" />
+      <polyline points={pts} fill="none" className="spark-line" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={x(last)} cy={y(data[last]!)} r="2.5" className="spark-dot" />
     </svg>
   );
 }
