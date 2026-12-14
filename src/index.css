@@ -8,6 +8,12 @@
   body {
     @apply bg-base-200 font-sans text-base-content min-h-screen antialiased;
   }
+  /* Nie horizontal scrollbar/verschiebbar — Mobile: Seite darf nicht „hin und her" rutschen */
+  html,
+  body {
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
   h1, h2, h3, h4 {
     @apply font-display;
   }

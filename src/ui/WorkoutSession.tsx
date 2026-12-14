@@ -36,6 +36,7 @@ function Slider({
   max,
   onChange,
   format,
+  disabled = false,
 }: {
   label: string;
   value: number;
@@ -43,9 +44,10 @@ function Slider({
   max: number;
   onChange: (v: number) => void;
   format: (v: number) => string;
+  disabled?: boolean;
 }) {
   return (
-    <label className="block">
+    <label className={`block ${disabled ? 'opacity-50' : ''}`}>
       <div className="flex items-center justify-between text-sm">
         <span className="text-base-content/70">{label}</span>
         <span className="badge badge-soft font-mono">{format(value)}</span>
@@ -56,8 +58,9 @@ function Slider({
         max={max}
         step={1}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="range range-primary mt-1 w-full"
+        className="range range-primary mt-1 w-full disabled:cursor-not-allowed"
         aria-label={label}
       />
     </label>
@@ -84,10 +87,41 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   // Geführter Modus: eine Übung nach der anderen (Standard an)
   const [guided, setGuided] = useState(true);
   const [guidedSkip, setGuidedSkip] = useState<Set<string>>(new Set());
-  // Check-in-State — jede Änderung triggert sofort die Neuberechnung (Live-Reaktivität)
-  const [minutes, setMinutes] = useState(60);
-  const [energy, setEnergy] = useState(4);
-  const [soreness, setSoreness] = useState(1);
+  // Check-in-State — jede Änderung triggert sofort die Neuberechnung (Live-Reaktivität).
+  // Sperre: einmal angegeben (Slider bewegt) -> Werte + Sperre pro Tag persistiert, danach
+  // nicht mehr änderbar, damit man den Check-in nicht versehentlich (z. B. beim Wischen) verstellt.
+  const checkinKey = `traningsapp_checkin_${date}`;
+  const [checkin, setCheckin] = useState<{ minutes: number; energy: number; soreness: number; locked: boolean } | null>(() => {
+    try {
+      const raw = localStorage.getItem(checkinKey);
+      if (!raw) return null;
+      const c = JSON.parse(raw) as { minutes: number; energy: number; soreness: number; locked: boolean };
+      return c && c.locked ? c : null;
+    } catch {
+      return null;
+    }
+  });
+  const [minutes, setMinutes] = useState(checkin?.minutes ?? 60);
+  const [energy, setEnergy] = useState(checkin?.energy ?? 4);
+  const [soreness, setSoreness] = useState(checkin?.soreness ?? 1);
+  const checkinLocked = checkin !== null;
+  const setCheckinValue = (key: 'minutes' | 'energy' | 'soreness', v: number) => {
+    if (key === 'minutes') setMinutes(v);
+    else if (key === 'energy') setEnergy(v);
+    else setSoreness(v);
+    const next = {
+      minutes: key === 'minutes' ? v : minutes,
+      energy: key === 'energy' ? v : energy,
+      soreness: key === 'soreness' ? v : soreness,
+      locked: true,
+    };
+    try {
+      localStorage.setItem(checkinKey, JSON.stringify(next));
+    } catch {
+      // localStorage nicht verfügbar — Sperre gilt dann nur für diese Session
+    }
+    setCheckin(next);
+  };
   // Satz-Eingaben + abgehakte Sätze
   const [inputs, setInputs] = useState<Record<string, SetInput>>({});
   const [done, setDone] = useState<Record<string, boolean>>({});
@@ -439,9 +473,34 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
           {/* Pre-Workout-Check-in — Slider aktualisieren die Vorschau sofort live */}
           <Card compact className="space-y-3">
             <h2 className="font-semibold">Check-in</h2>
-            <Slider label="Verfügbare Zeit" value={minutes} min={15} max={90} onChange={setMinutes} format={(v) => `${v} min`} />
-            <Slider label="Energie" value={energy} min={1} max={5} onChange={setEnergy} format={(v) => `${v} / 5`} />
-            <Slider label="Muskelkater" value={soreness} min={1} max={5} onChange={setSoreness} format={(v) => `${v} / 5`} />
+            <Slider
+              label="Verfügbare Zeit"
+              value={minutes}
+              min={15}
+              max={90}
+              disabled={checkinLocked}
+              onChange={(v) => setCheckinValue('minutes', v)}
+              format={(v) => `${v} min`}
+            />
+            <Slider
+              label="Energie"
+              value={energy}
+              min={1}
+              max={5}
+              disabled={checkinLocked}
+              onChange={(v) => setCheckinValue('energy', v)}
+              format={(v) => `${v} / 5`}
+            />
+            <Slider
+              label="Muskelkater"
+              value={soreness}
+              min={1}
+              max={5}
+              disabled={checkinLocked}
+              onChange={(v) => setCheckinValue('soreness', v)}
+              format={(v) => `${v} / 5`}
+            />
+            {checkinLocked && <p className="text-xs font-medium text-primary">Für heute festgelegt — nicht mehr änderbar.</p>}
             <p className="text-xs text-base-content/60">
               {activeExercises.length} aktiv · geschätzt {Math.round(adjusted.totalMinutes)} min ·{' '}
               {adjusted.droppedIds.length} gestrichen
@@ -465,36 +524,39 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
           >
             <div className="flex items-start gap-3">
               <ExerciseTile muscleGroup={ex.muscle_group} />
-              <div className={`min-w-0 flex-1 ${ex.dropped ? 'line-through' : ''}`}>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs uppercase tracking-[0.14em] text-base-content/50">{ex.muscle_group}</p>
-                <h2 className="font-semibold">{ex.name}</h2>
-                <p className="text-xs text-base-content/60">
+                <h2 className={`hyphens-auto break-words font-semibold leading-snug ${ex.dropped ? 'line-through' : ''}`}>{ex.name}</h2>
+                {/* Badges in eigener Zeile — klauen dem Titel auf schmalen Screens nicht die Breite */}
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {ex.swappedFrom && (
+                    <span
+                      className="max-w-full hyphens-auto break-words rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary"
+                      title={`Statt ${swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? ex.swappedFrom}`}
+                    >
+                      ⇄ statt {swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? '…'}
+                    </span>
+                  )}
+                  <span className="badge badge-soft font-mono">
+                    {isCardio ? `Cardio ${ex.dauer_min ?? '?'} min` : isMobSession ? `Mobility ${ex.dauer_min ?? '?'} min` : `${ex.sets}×${ex.target_reps}`}
+                  </span>
+                  {isCardio && ex.hf_ziel != null && <span className="badge badge-soft badge-secondary">HF ≤ {ex.hf_ziel}</span>}
+                  {isMobility && <span className="badge badge-soft badge-accent">Mobility</span>}
+                  {(ex as unknown as { added_at?: string }).added_at && <span className="badge badge-soft badge-secondary badge-xs">+ heute hinzugefügt</span>}
+                </div>
+                <p className={`mt-1 break-words text-xs text-base-content/60 ${ex.dropped ? 'line-through' : ''}`}>
                   {ex.last
                     ? `Letztes Mal: ${ex.last.weight_kg} kg × ${ex.last.reps}${ex.last.rir != null ? ` @ RIR ${ex.last.rir}` : ''} → Heute: ${ex.rec?.weightKg ?? '—'} kg`
                     : 'Noch kein Log'}
                   {ex.rec?.deltaKg ? ` (${ex.rec.deltaKg > 0 ? '+' : ''}${ex.rec.deltaKg} kg)` : ''}
                 </p>
-                <p className="mt-0.5 text-xs text-base-content/50">{ex.cue}</p>
+                <p className={`mt-0.5 break-words text-xs text-base-content/50 ${ex.dropped ? 'line-through' : ''}`}>{ex.cue}</p>
                 {nextHint[ex.id] && !allSetsDone(ex) && (
                   <p className="mt-0.5 text-xs font-medium text-primary">{nextHint[ex.id]?.note}</p>
                 )}
                 <ExerciseDetailsPanel exerciseId={ex.id} />
               </div>
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                {ex.swappedFrom && (
-                  <span
-                    className="badge badge-soft badge-primary max-w-[150px] truncate"
-                    title={`Statt ${swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? ex.swappedFrom}`}
-                  >
-                    ⇄ statt {swaps.find((s2) => s2.to_exercise === ex.id)?.from_name ?? '…'}
-                  </span>
-                )}
-                <span className="badge badge-soft font-mono">
-                  {isCardio ? `Cardio ${ex.dauer_min ?? '?'} min` : isMobSession ? `Mobility ${ex.dauer_min ?? '?'} min` : `${ex.sets}×${ex.target_reps}`}
-                </span>
-                {isCardio && ex.hf_ziel != null && <span className="badge badge-soft badge-secondary">HF ≤ {ex.hf_ziel}</span>}
-                {isMobility && <span className="badge badge-soft badge-accent">Mobility</span>}
-                {(ex as unknown as { added_at?: string }).added_at && <span className="badge badge-soft badge-secondary badge-xs">+ heute hinzugefügt</span>}
+              <div className="flex shrink-0 flex-col items-center gap-1">
                 {ex.swappedFrom ? (
                   <Btn
                     variant="ghost"
@@ -736,9 +798,9 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
           <p className="text-xs text-base-content/50">Entfernt ({drops.length}):</p>
           <ul className="mt-1 space-y-1">
             {drops.map((d) => (
-              <li key={d.exercise_id} className="flex items-center justify-between text-sm opacity-70">
-                <span className="line-through">{d.name}</span>
-                <Btn variant="ghost" size="xs" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
+              <li key={d.exercise_id} className="flex items-center justify-between gap-2 text-sm opacity-70">
+                <span className="min-w-0 flex-1 hyphens-auto break-words line-through">{d.name}</span>
+                <Btn variant="ghost" size="xs" className="shrink-0" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
                   ↺
                 </Btn>
               </li>

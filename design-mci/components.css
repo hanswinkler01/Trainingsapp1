@@ -77,8 +77,9 @@
   .input, .select, .textarea { @apply rounded-btn border-base-300 bg-base-100; }
   .label { @apply text-sm font-medium text-base-content/80; }
 
-  /* Badges: Pill, Mono, uppercase — Soft = Orange-Tint */
-  .badge { @apply rounded-full font-mono text-xs font-semibold uppercase tracking-wide; }
+  /* Badges: Pill, Mono, uppercase — Soft = Orange-Tint.
+     leading-none: sonst erbt der Badge-Text die große line-height von h1–h4 und ragt aus der Pill. */
+  .badge { @apply rounded-full font-mono text-xs font-semibold uppercase tracking-wide leading-none; }
   .badge-soft {
     background: color-mix(in srgb, oklch(var(--p)) 16%, oklch(var(--b1)));
     color: oklch(var(--p));

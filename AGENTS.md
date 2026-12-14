@@ -32,3 +32,14 @@ Wichtige Betriebsfakten für Agents an diesem Projekt (Stand 2026-12-06).
 - API: `node server/index.ts` (:3001). Vite: `npx vite --port 5199` (5173 belegt) mit Proxy `/api`→3001.
 - `npx vitest run` (112 Tests), `npm run typecheck`. ESLint ist nicht konfiguriert (v9 ohne eslint.config).
 - Mobile Verifikation: Preview-Tools (mcp_t3_code.preview_*) mit 360px — `scrollWidth <= innerWidth` prüfen.
+
+## APK-Release-Pflicht bei UI-Änderungen (verbindlich — User-Wunsch)
+- Nach **jeder** Änderung, die Optik/UI betrifft (`src/`, `design-mci/`, `index.html`, `tailwind.config.cjs` etc.): **sofort neues APK bauen + deployen**, damit die installierte App nie stale ist. Reiner Web-Deploy reicht bei UI-Änderungen NICHT.
+- Ablauf (Details/Erfahrungswerte in MEMORY.md „Neuer APK-Release-Ablauf"):
+  1. `npm run apk:bump && npm run apk:version` (erhöht versionCode, schreibt `public/app-version.json` + `android/app/apk-version.properties`)
+  2. `npx vitest run` + `npm run typecheck` + `npm run build` müssen grün sein
+  3. `npx cap sync android` (sonst baut die APK ein STALES Web-Bundle)
+  4. `cd android && JAVA_HOME=~/Library/Java/JavaVirtualMachines/temurin-21.jdk ANDROID_HOME=~/Library/Android/sdk ./gradlew assembleDebug`
+  5. Deploy wie oben (rsync mit `--exclude data` + `--exclude android/.gradle`/`android/app/build`, `scp .env`, `docker compose up -d --build`), **danach** APK deployen: `scp` nach `~/fitness-app/app-debug.apk` UND `docker cp` in den laufenden Container nach `/app/dist/app-debug.apk` (rsync `--delete` wischt dist/)
+  6. Live verifizieren: `curl -s https://fitness.einfach-vorgekocht.de/app-version.json` (neuer Code) und `curl -sI https://fitness.einfach-vorgekocht.de/app-debug.apk` (HTTP 200)
+- Commits: feat/fix zuerst, dann `release: APK vX.Y.Z (versionCode N) — <Stichwort>` (nur Versionsdateien + MEMORY.md). Branch `feat/app-core` pushen (SSH).

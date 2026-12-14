@@ -1,5 +1,4 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { Btn } from './components';
 
 /**
  * SortableList — Drag&Drop-Reihenfolge per Pointer Events (Maus UND Touch).
@@ -115,19 +114,19 @@ export function SortableList<T>({ items, getKey, renderItem, onReorder, onReorde
         const dragging = dragKey === key;
         return (
           <li key={key} data-sortable-key={key} className={itemClassName}>
-            <div className={`flex items-center gap-1.5 ${dragging ? 'opacity-50' : ''}`}>
-              <Btn
-                variant="ghost"
-                size="xs"
+            <div className={`flex items-center gap-1 ${dragging ? 'opacity-50' : ''}`}>
+              {/* schmaler Drag-Handle — spart Breite für den Übungsnamen */}
+              <button
+                type="button"
                 aria-label="Reihenfolge ändern — halten und ziehen"
                 title="Per Drag & Drop verschieben"
-                className={`shrink-0 cursor-grab touch-none text-base-content/40 active:cursor-grabbing ${
+                className={`flex h-9 w-6 shrink-0 cursor-grab touch-none items-center justify-center text-xs text-base-content/40 active:cursor-grabbing ${
                   dragging ? 'cursor-grabbing text-primary' : ''
                 }`}
                 onPointerDown={(e) => startDrag(e, key)}
               >
                 ⠿
-              </Btn>
+              </button>
               <div className="min-w-0 flex-1">{renderItem(item, dragging)}</div>
             </div>
           </li>

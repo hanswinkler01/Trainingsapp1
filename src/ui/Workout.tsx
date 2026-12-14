@@ -356,7 +356,11 @@ export function Workout() {
               <p className="eyebrow">Heute</p>
               <h2 className="flex flex-wrap items-center gap-2 font-semibold">
                 {todayPlan.label || 'Training'}
-                {todayDone && <span className="badge badge-success badge-sm">✓ Abgeschlossen</span>}
+                {todayDone && (
+                  <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-success px-2 py-0.5 text-xs font-bold leading-none text-success-content">
+                    ✓ Abgeschlossen
+                  </span>
+                )}
               </h2>
               <p className="text-xs text-base-content/60">
                 {todayPlan.exercises.length} Übungen · Zeit, Energie und Muskelkater gibst du in der Session an

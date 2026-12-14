@@ -170,8 +170,8 @@ function DayPlan({ date }: { date: string }) {
         <ul className="space-y-1 rounded-btn border border-dashed border-base-300 p-2">
           {plan.drops.map((d) => (
             <li key={d.exercise_id} className="flex items-center justify-between gap-2 text-sm opacity-70">
-              <span className="line-through">{d.name}</span>
-              <Btn variant="ghost" size="xs" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
+              <span className="min-w-0 flex-1 hyphens-auto break-words line-through">{d.name}</span>
+              <Btn variant="ghost" size="xs" className="shrink-0" aria-label={`${d.name} wieder reinnehmen`} onClick={() => void doUndrop(d.exercise_id)}>
                 ↺
               </Btn>
             </li>
@@ -187,31 +187,48 @@ function DayPlan({ date }: { date: string }) {
         renderItem={(ex, dragging) => {
           const swapToMe = plan.swaps.find((s) => s.to_exercise === ex.id);
           return (
-            <div className={`flex items-center gap-2.5 rounded-btn bg-base-200 px-2.5 py-1.5 text-sm ${dragging ? 'ring-1 ring-primary' : ''}`}>
+            <div className={`flex items-start gap-2 rounded-btn bg-base-200 px-2 py-2 text-sm ${dragging ? 'ring-1 ring-primary' : ''}`}>
               <ExerciseTile muscleGroup={ex.muscle_group} />
               <span className="min-w-0 flex-1">
                 <span className="block text-xs uppercase tracking-[0.14em] text-base-content/50">
                   {MUSCLE_LABELS[ex.muscle_group] ?? ex.muscle_group}
                 </span>
-                <span className="block truncate font-medium">{ex.name}</span>
-                {swapToMe && (
-                  <span className="badge badge-soft badge-primary badge-xs mt-0.5 max-w-full truncate" title={`Statt ${swapToMe.from_name}`}>
-                    ⇄ statt {swapToMe.from_name}
+                <span className="block hyphens-auto break-words font-medium leading-snug">{ex.name}</span>
+                {(swapToMe || (ex as unknown as { added_at?: string }).added_at) && (
+                  <span className="mt-1 flex flex-wrap items-center gap-1">
+                    {swapToMe && (
+                      <span
+                        className="max-w-full hyphens-auto break-words rounded-full bg-primary/15 px-2 py-0.5 text-left text-xs font-semibold text-primary"
+                        title={`Statt ${swapToMe.from_name}`}
+                      >
+                        ⇄ statt {swapToMe.from_name}
+                      </span>
+                    )}
+                    {(ex as unknown as { added_at?: string }).added_at && <span className="badge badge-soft badge-secondary badge-xs">+ hinzugefügt</span>}
                   </span>
                 )}
-                {(ex as unknown as { added_at?: string }).added_at && (
-                  <span className="badge badge-soft badge-secondary badge-xs mt-0.5">+ hinzugefügt</span>
-                )}
-                <span className="block text-xs text-base-content/50">
-                  {ex.kategorie === 'cardio'
-                    ? `Cardio · ${ex.dauer_min ?? '?'} min${ex.hf_ziel != null ? ` · HF ≤ ${ex.hf_ziel}` : ''}`
-                    : ex.kategorie === 'mobility'
-                      ? `Mobility · ${ex.dauer_min != null ? `${ex.dauer_min} min` : ex.target_reps}`
-                      : `${EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment} · ${ex.sets ?? ex.default_sets}×${ex.target_reps}`}
+                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-base-content/50">
+                  {ex.kategorie === 'cardio' ? (
+                    <>
+                      <span>Cardio</span>
+                      <span className="badge badge-soft font-mono">{ex.dauer_min ?? '?'} min{ex.hf_ziel != null ? ` · HF ≤ ${ex.hf_ziel}` : ''}</span>
+                    </>
+                  ) : ex.kategorie === 'mobility' ? (
+                    <>
+                      <span>Mobility</span>
+                      <span className="badge badge-soft font-mono">{ex.dauer_min != null ? `${ex.dauer_min} min` : ex.target_reps}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment}</span>
+                      <span className="badge badge-soft font-mono">{ex.sets ?? ex.default_sets}×{ex.target_reps}</span>
+                    </>
+                  )}
                 </span>
                 <ExerciseDetailsPanel exerciseId={ex.id} />
               </span>
-              <span className="flex shrink-0 items-center gap-1">
+              {/* ⇄/↺ über ✕ gestapelt — spart Breite für den Übungsnamen */}
+              <span className="flex shrink-0 flex-col items-center gap-1">
                 {swapToMe ? (
                   <Btn variant="ghost" size="xs" className="text-primary" aria-label="Tausch aufheben" title="Tausch aufheben (Originalübung wiederherstellen)" onClick={() => void doUnswap(swapToMe.from_exercise)}>
                     ↺

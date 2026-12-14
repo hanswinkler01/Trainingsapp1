@@ -172,20 +172,23 @@ export function ExercisePicker({
           {filtered.map((a) => (
             <li key={a.id}>
               <button
-                className="flex w-full items-center gap-3 rounded-btn border border-base-300 bg-base-200 px-3 py-1.5 text-left hover:border-primary/50"
+                className="flex w-full items-start gap-3 rounded-btn border border-base-300 bg-base-200 px-3 py-2 text-left hover:border-primary/50"
                 onClick={() => onSelect(a)}
               >
                 <ExerciseTile muscleGroup={a.muscle_group} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-xs uppercase tracking-[0.14em] text-base-content/50">
-                    {MUSCLE_LABELS[a.muscle_group] ?? a.muscle_group}
-                    {a.muscle_secondary ? ` · ${MUSCLE_LABELS[a.muscle_secondary] ?? a.muscle_secondary}` : ''}
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs uppercase tracking-[0.14em] text-base-content/50">
+                    <span>
+                      {MUSCLE_LABELS[a.muscle_group] ?? a.muscle_group}
+                      {a.muscle_secondary ? ` · ${MUSCLE_LABELS[a.muscle_secondary] ?? a.muscle_secondary}` : ''}
+                    </span>
+                    <span className="badge badge-soft badge-xs font-mono">{EQUIPMENT_LABELS[a.equipment] ?? a.equipment}</span>
+                    {a.category === 'compound' && <span className="badge badge-soft badge-xs">Grundübung</span>}
                   </span>
-                  <span className="block truncate text-sm font-medium">{a.name}</span>
+                  {/* Name vollständig lesbar — bricht bei langen Namen um statt abzuschneiden */}
+                  <span className="mt-0.5 block hyphens-auto break-words text-sm font-medium leading-snug">{a.name}</span>
                 </span>
-                <span className="badge badge-soft badge-xs font-mono">{EQUIPMENT_LABELS[a.equipment] ?? a.equipment}</span>
-                {a.category === 'compound' && <span className="badge badge-soft badge-xs">Grundübung</span>}
-                <span className="text-base-content/40">⇄</span>
+                <span className="shrink-0 pt-1 text-base-content/40">⇄</span>
               </button>
             </li>
           ))}
