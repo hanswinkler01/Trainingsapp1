@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-14 ~20:10 CET · Branch `feat/app-core` (gepusht) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.10 (versionCode 10)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
+Stand: 2026-12-14 ~21:45 CET · Branch `feat/app-core` @ `cbe6022` (gepusht, Tree clean) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-DhhKAFi-.js`, SW-Cache `traningsapp-v32`, `/api/health` 200) · APK **v1.0.10 (versionCode 10, 6.654.839 B)** live mit Self-Update (`/app-version.json` Code 10 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -216,6 +216,12 @@ Stand: 2026-12-14 ~20:10 CET · Branch `feat/app-core` (gepusht) · 116 Tests gr
 - KPI-Karten Maximalkraft/Volumen im Dashboard: `card--tinted`, `.eyebrow`-Label, Kennzahl `glow-text text-lg font-mono font-bold`, Sparkline `h-12` mit Endpunkt, Verlaufslabel (erster → letzter Wert) (Commit `9585400`).
 - **Bug**: SVG-Attribute `stroke="var(--p)"` / `fill="var(--p)"` — DaisyUI speichert `--p` als oklch-**Kanal**, das ist kein gültiger Farbwert → Charts renderten grau auf grau. Fix: Klassen in `design-mci/components.css` (`.spark-line` / `.spark-area` / `.spark-dot` = `oklch(var(--p))`, Dot mit `drop-shadow(var(--glow-shadow-sm))`, `.spark-grid` = `oklch(var(--b3))`) + 3 Gitternetz-Linien in der Sparkline; DESIGN_SYSTEM.md §6 „Mini-Charts" ergänzt. Gilt für alle Sparklines (auch Cardio/TRIMP).
 - Deploy: rsync (ohne `data/` — 797M-Roh-CSV, Server braucht nur `public/opl-percentiles.json`) + `docker compose up -d --build`; live verifiziert (neues Hash-Bundle enthält `spark-line`/`glow-text mt-1 text-lg font-mono font-bold`).
+
+## Aktueller UI-Stand (14.12.2026, nach v1.0.10)
+- **Heute-Tab**: Header/Streak, Wochenkalender, Task-Liste, Workout-Card, **täglicher Check-in** (`CheckinPanel`), **KPI-Karten Maximalkraft/Volumen** (`card--tinted`, `.eyebrow`, `glow-text text-lg font-mono font-bold`, Sparkline `h-12` orange mit Gitternetz + Endpunkt), Gamification (Level & Badges).
+- **Workout → Fortschritt**: Wochen-Statistik, **Belastungssteuerung** (`AdaptationPanel`: ACWR-Klartext, Schlaf/Kater/RPE/Progression-Tiles, Phase, Watch-Sync, „Wochen-Update ausführen“), Gamification, Lernkurve (`LearningPanel`).
+- Charts: Sparkline nur über `.spark-line/.spark-area/.spark-dot/.spark-grid` (components.css, `oklch(var(--p))`) — `stroke="var(--p)"` als SVG-Attribut ist ungültig (DaisyUI-Kanal) und rendert grau.
+- Session 13.12. (Commits `9585400` KPI-Karten, `5a802d8` Sparkline-Fix, `70459c5` Panel-Move, `9ef70f6` Release v1.0.9) ist in den Sektionen oben (v1.0.9) dokumentiert; danach 14.12.: Mobile-UI-Fixes + v1.0.10 (`fe20c86`, `bf61623`, `cbe6022`).
 
 ## Offen / nächste Schritte
 - PR `feat/app-core` → `main` anlegen — siehe GitHub
