@@ -1,6 +1,8 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-13 ~23:30 CET · Branch `feat/app-core` (gepusht) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.9 (versionCode 9)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
+Stand: 2026-12-14 ~20:10 CET · Branch `feat/app-core` (gepusht) · 116 Tests grün (6 Dateien) · Typecheck + Build grün · deployt live · APK **v1.0.10 (versionCode 10)** live mit Self-Update (`/app-version.json` + `/app-debug.apk`)
+
+**Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
 ## Projekt
 - Repo: `/Users/hanswinkler/.t3/projects/traningsapp` (Vite + React 18 + TS strict, Tailwind 3 + DaisyUI 4, Vitest, PWA mit `public/sw.js`)
