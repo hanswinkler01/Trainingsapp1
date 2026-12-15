@@ -6,6 +6,7 @@ import {
   lastSetsForExercise,
   applyStoredOrder,
   applyPainGuard,
+  bundleDuplicateExercises,
   acwrFromDailyLoads,
   bodyAverages,
   dailyLoads,
@@ -241,7 +242,11 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
       ? { exercise_id: s.to_exercise, position: r.position }
       : r;
   });
-  const ordered = applyStoredOrder(result as { id: string }[], swapPos) as Record<string, unknown>[];
+  // Gleiche Übung mehrfach am Tag (z. B. per „+ hinzufügen“ oder extra Split-Tag via
+  // „Nicht geschafft“) bündeln: ein Eintrag, Sätze summiert. Nur exakt gleiche
+  // exercise_id — verschiedene Varianten (andere id) bleiben getrennte Karten.
+  const bundled = bundleDuplicateExercises(result as Record<string, unknown>[]);
+  const ordered = applyStoredOrder(bundled as { id: string }[], swapPos) as Record<string, unknown>[];
   // Wochen-Phase (plan_weeks, Spec §5.2): Deload-Woche -> Volumen × volume_factor auf
   // die Sätze der Übungen rechnen. Guardrail Schmerzen (exercise_locks, Spec §5.4):
   // gesperrte Übungen fallen raus, solange eine Sperre aktiv ist, Volumen halbieren.

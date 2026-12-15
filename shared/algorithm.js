@@ -459,6 +459,37 @@ export function applyStoredOrder(items, orderRows) {
   });
 }
 
+/**
+ * Bündelt doppelte Übungen einer Tagesliste: exakt gleiche exercise_id (gleiche
+ * Ausführung) kommt nur einmal vor — default_sets/sets werden summiert, position
+ * bleibt die des ersten Vorkommens. Verschiedene Varianten (andere id, z. B.
+ * „Klimmzug eng“) bleiben getrennte Einträge. Dadurch kollidieren auch die
+ * Satz-Keys (exercise_id#set_index) nicht und workout_logs bleibt eindeutig.
+ * Originalliste wird nicht mutiert.
+ */
+export function bundleDuplicateExercises(items) {
+  const out = [];
+  const idxOf = new Map();
+  for (const ex of items ?? []) {
+    const id = String(ex.id);
+    const i = idxOf.get(id);
+    if (i != null) {
+      const b = out[i];
+      if (b.default_sets != null || ex.default_sets != null) {
+        b.default_sets = Number(b.default_sets ?? 0) + Number(ex.default_sets ?? 0);
+      }
+      if (b.sets != null || ex.sets != null) {
+        b.sets = Number(b.sets ?? 0) + Number(ex.sets ?? 0);
+      }
+      if (Number(ex.position ?? Infinity) < Number(b.position ?? Infinity)) b.position = ex.position;
+      continue;
+    }
+    idxOf.set(id, out.length);
+    out.push({ ...ex });
+  }
+  return out;
+}
+
 // ============================================================================
 // 9. ADAPTATION — mitlernender Algorithmus (Spec §4–5: ACWR, Deload, Double
 //    Progression, Guardrails, user_params-Lernen). Reine Funktionen + dünne

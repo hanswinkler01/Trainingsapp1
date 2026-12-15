@@ -88,15 +88,16 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   const [guided, setGuided] = useState(true);
   const [guidedSkip, setGuidedSkip] = useState<Set<string>>(new Set());
   // Check-in-State — jede Änderung triggert sofort die Neuberechnung (Live-Reaktivität).
-  // Sperre: einmal angegeben (Slider bewegt) -> Werte + Sperre pro Tag persistiert, danach
-  // nicht mehr änderbar, damit man den Check-in nicht versehentlich (z. B. beim Wischen) verstellt.
+  // Sperre: einmal angegeben (Slider bewegt) -> Werte + Sperre pro Tag persistiert, damit
+  // man den Check-in nicht versehentlich (z. B. beim Wischen) verstellt. Per „✎ Ändern“ wird
+  // die Sperre wieder aufgehoben — erst das nächste Bewegen sperrt erneut (unlockCheckin).
   const checkinKey = `traningsapp_checkin_${date}`;
   const [checkin, setCheckin] = useState<{ minutes: number; energy: number; soreness: number; locked: boolean } | null>(() => {
     try {
       const raw = localStorage.getItem(checkinKey);
       if (!raw) return null;
       const c = JSON.parse(raw) as { minutes: number; energy: number; soreness: number; locked: boolean };
-      return c && c.locked ? c : null;
+      return c && Number.isFinite(c.minutes) && Number.isFinite(c.energy) && Number.isFinite(c.soreness) ? c : null;
     } catch {
       return null;
     }
@@ -104,7 +105,7 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   const [minutes, setMinutes] = useState(checkin?.minutes ?? 60);
   const [energy, setEnergy] = useState(checkin?.energy ?? 4);
   const [soreness, setSoreness] = useState(checkin?.soreness ?? 1);
-  const checkinLocked = checkin !== null;
+  const checkinLocked = checkin?.locked === true;
   const setCheckinValue = (key: 'minutes' | 'energy' | 'soreness', v: number) => {
     if (key === 'minutes') setMinutes(v);
     else if (key === 'energy') setEnergy(v);
@@ -119,6 +120,16 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
       localStorage.setItem(checkinKey, JSON.stringify(next));
     } catch {
       // localStorage nicht verfügbar — Sperre gilt dann nur für diese Session
+    }
+    setCheckin(next);
+  };
+  // Sperre aufheben: Slider werden wieder beweglich (Werte bleiben erhalten)
+  const unlockCheckin = () => {
+    const next = { minutes, energy, soreness, locked: false };
+    try {
+      localStorage.setItem(checkinKey, JSON.stringify(next));
+    } catch {
+      // localStorage nicht verfügbar — Entsperrung gilt dann nur für diese Session
     }
     setCheckin(next);
   };
@@ -500,7 +511,25 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
               onChange={(v) => setCheckinValue('soreness', v)}
               format={(v) => `${v} / 5`}
             />
-            {checkinLocked && <p className="text-xs font-medium text-primary">Für heute festgelegt — nicht mehr änderbar.</p>}
+            {checkinLocked ? (
+              <p className="flex items-center justify-between gap-2 text-xs font-medium text-primary">
+                <span>Für heute festgelegt.</span>
+                <Btn
+                  variant="ghost"
+                  size="xs"
+                  className="-mr-1 shrink-0 text-primary"
+                  aria-label="Check-in ändern"
+                  title="Check-in nachträglich anpassen (erst das nächste Bewegen legt ihn wieder fest)"
+                  onClick={unlockCheckin}
+                >
+                  ✎ Ändern
+                </Btn>
+              </p>
+            ) : (
+              checkin !== null && (
+                <p className="text-xs text-base-content/50">Erst nach dem Bewegen eines Sliders wird der Check-in erneut festgelegt.</p>
+              )
+            )}
             <p className="text-xs text-base-content/60">
               {activeExercises.length} aktiv · geschätzt {Math.round(adjusted.totalMinutes)} min ·{' '}
               {adjusted.droppedIds.length} gestrichen
