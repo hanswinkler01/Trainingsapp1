@@ -88,11 +88,18 @@ export const CFG = {
     // Mehrgelenker 1,5–3 min, Einzelgelenker 30–90 s, Ausdauer 30–60 s)
     heavyRepsMax: 6, // Wdh-Obergrenze, ab der eine Grundübung als „schwer“ (Kraftbereich) gilt
     restS: {
-      compoundHeavy: 300, // Grundübung ≤6 Wdh (Kreuzheben, Kniebeuge …): 5 min (NSCA 2–5 min)
       compound: 180, // Grundübung im Hypertrophie-Bereich: 3 min (Schoenfeld 2016: 3 min > 1 min)
       isolation: 90, // Einzelgelenk-/Isolationsübung: 90 s (NSCA 30–90 s)
       timed: 60, // Zeit-Übung (target_reps '30-60s', z. B. Plank): 60 s (Ausdauer 30–60 s)
       cardio: 60, // nach Cardio-/Mobility-Session
+      // Grundübung ≤6 Wdh: adaptiv nach RIR des geloggten Satzes (Evidenz: 3 min = 5 min
+      // leistungsgleich bei 5×5, IJSPP 2019 DOI 10.1123/ijspp.2018-0480; PRS-geregelte Pausen
+      // gleichwertig, JSCR 2024 DOI 10.1519/JSC.0000000000004649) — 5 min nur, wenn der Satz
+      // wirklich am Limit war (RIR ≤ hardRirMax), sonst kürzer
+      heavyByRir: { hard: 300, mid: 240, easy: 180 }, // 5 / 4 / 3 min
+      heavyFallback: 240, // 4 min, wenn kein RIR geloggt (z. B. Zeitschätzung)
+      hardRirMax: 1, // RIR ≤ 1 -> Satz am Limit -> 5 min
+      easyRirMin: 3, // RIR ≥ 3 -> Satz locker -> 3 min
     },
   },
   // --- Ernährung & Kalorien (Spec N1–N8) ---

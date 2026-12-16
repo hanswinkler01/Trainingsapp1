@@ -37,25 +37,34 @@ export function isTimedReps(targetReps) {
  *   längere Interset-Pausen -> stärkere Kraftadaptation
  * - NSCA/ACSM-Leitlinien: Kraft/Power (Mehrgelenker, 1-6 Wdh) 2-5 min; Hypertrophie Mehrgelenker
  *   1,5-3 min; Einzelgelenker/Isolation 30-90 s; muskuläre Ausdauer 30-60 s
+ * - 3 min = 5 min leistungsgleich bei 5×5 schweren Sätzen (IJSPP 2019, DOI 10.1123/ijspp.2018-0480,
+ *   PMID 30676141); perzeptiv geregelte Pausen gleichwertig (JSCR 2024, DOI 10.1519/JSC.0000000000004649,
+ *   PMID 38088894) -> Grundübungen ≤6 Wdh bekommen eine RIR-adaptive Pause: Satz am Limit
+ *   (RIR ≤ hardRirMax) -> 5 min, RIR 2 -> 4 min, locker (RIR ≥ easyRirMin) -> 3 min.
+ * lastSet: { rir } des soeben geloggten Satzes (null = unbekannt -> heavyFallback 4 min).
  * Rückgabe: { seconds, reason } — reason ist der UI-Hinweis im Pausen-Timer.
  */
-export function restInfoFor(exercise) {
+export function restInfoFor(exercise, lastSet) {
   const R = CFG.DAY_FORM.restS;
   const kat = String(exercise?.kategorie ?? 'kraft');
   if (kat === 'cardio' || kat === 'mobility') return { seconds: R.cardio, reason: 'Cardio/Mobility' };
   if (isTimedReps(exercise?.target_reps)) return { seconds: R.timed, reason: 'Zeitübung' };
   if (String(exercise?.category ?? '') === 'compound') {
     const [, hi] = parseRepsRange(exercise?.target_reps);
-    return Number(hi) <= CFG.DAY_FORM.heavyRepsMax
-      ? { seconds: R.compoundHeavy, reason: 'Grundübung (schwer)' }
-      : { seconds: R.compound, reason: 'Grundübung' };
+    if (Number(hi) <= CFG.DAY_FORM.heavyRepsMax) {
+      const rir = lastSet?.rir;
+      const seconds =
+        rir == null ? R.heavyFallback : rir <= CFG.DAY_FORM.restS.hardRirMax ? R.heavyByRir.hard : rir >= CFG.DAY_FORM.restS.easyRirMin ? R.heavyByRir.easy : R.heavyByRir.mid;
+      return { seconds, reason: `Grundübung (schwer${rir != null ? `, RIR ${rir}` : ''})` };
+    }
+    return { seconds: R.compound, reason: 'Grundübung' };
   }
   return { seconds: R.isolation, reason: 'Isolationsübung' };
 }
 
 /** Satzpause in Sekunden für eine Übung (siehe restInfoFor). */
-export function restSecondsFor(exercise) {
-  return restInfoFor(exercise).seconds;
+export function restSecondsFor(exercise, lastSet) {
+  return restInfoFor(exercise, lastSet).seconds;
 }
 
 /** Rundet ein Gewicht auf die nächste Gewichtsstufe (z. B. 2,5 kg bei Langhantel). */

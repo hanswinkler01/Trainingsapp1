@@ -382,8 +382,9 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
         rir,
       });
       setLogs((prev) => [...prev, log]);
-      // Pausen-Timer automatisch starten — typabhängig (Grundübung 3–5 min, Isolation 90 s)
-      const ri = restInfoFor(ex);
+      // Pausen-Timer automatisch starten — typabhängig und RIR-adaptiv (schwere Grundübung
+      // am Limit 5 min, RIR 2 -> 4 min, locker -> 3 min; Isolation 90 s)
+      const ri = restInfoFor(ex, { rir });
       setRest(ri.seconds);
       setRestWhy(ri.reason);
       const [lo, hi] = parseRepsRange(ex.target_reps) as [number, number];
