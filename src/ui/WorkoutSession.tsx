@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type DropRow, type ExerciseRow, type SwapRow, type WorkoutEntry, type WorkoutLogRow } from '../api';
-import { CFG } from '../../shared/config';
-import { adjustWorkout, parseRepsRange, progressionStepKg, recommendNextSet } from '../../shared/algorithm.js';
+import { adjustWorkout, isTimedReps, parseRepsRange, progressionStepKg, recommendNextSet, restInfoFor } from '../../shared/algorithm.js';
 import { IconCheck, IconDumbbell } from './icons';
 import { ExerciseDetailsPanel } from './ExerciseDetails';
 import { ExercisePicker, ExerciseTile } from './ExercisePicker';
@@ -27,7 +26,7 @@ interface SetInput {
 }
 
 /** Zeit-Übung? target_reps endet auf 's' (z. B. '30-60s') → Sekunden statt Wdh, RIR = null. */
-export const isTimedExercise = (ex: { target_reps: string }) => /s\s*$/.test(String(ex.target_reps ?? ''));
+export const isTimedExercise = (ex: { target_reps: string }) => isTimedReps(ex.target_reps);
 
 function Slider({
   label,
@@ -136,8 +135,9 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
   // Satz-Eingaben + abgehakte Sätze
   const [inputs, setInputs] = useState<Record<string, SetInput>>({});
   const [done, setDone] = useState<Record<string, boolean>>({});
-  // Pausen-Timer
+  // Pausen-Timer + Grund der Pausenlänge (Grundübung 3–5 min, Isolation 90 s …)
   const [rest, setRest] = useState(0);
+  const [restWhy, setRestWhy] = useState('');
   // V2: Cardio-Einheiten (kategorie 'cardio') — dauer/hf/gefuehl loggen -> cardio_logs (TRIMP/ACWR)
   const [cardioInputs, setCardioInputs] = useState<Record<string, { dauer: string; hf: string; gefuehl: number | null }>>({});
   const [cardioDone, setCardioDone] = useState<Set<string>>(new Set());
@@ -283,7 +283,9 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
     try {
       await api.addCardio({ date, dauer_min: dauer, hf_avg: hf, gefuehl: inp.gefuehl ?? null });
       setCardioDone((prev) => new Set(prev).add(ex.id));
-      setRest(CFG.DAY_FORM.defaultRestS);
+      const ri = restInfoFor(ex);
+      setRest(ri.seconds);
+      setRestWhy(ri.reason);
     } catch (err) {
       console.error(err);
     }
@@ -380,7 +382,10 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
         rir,
       });
       setLogs((prev) => [...prev, log]);
-      setRest(CFG.DAY_FORM.defaultRestS); // Pausen-Timer automatisch starten
+      // Pausen-Timer automatisch starten — typabhängig (Grundübung 3–5 min, Isolation 90 s)
+      const ri = restInfoFor(ex);
+      setRest(ri.seconds);
+      setRestWhy(ri.reason);
       const [lo, hi] = parseRepsRange(ex.target_reps) as [number, number];
       if (timed) {
         // Zeit-Übung: Dauer statt Gewicht anpassen (±5 s)
@@ -867,7 +872,10 @@ export function WorkoutSession({ date, onExit }: { date: string; onExit: () => v
       {/* Pausen-Timer — startet automatisch nach jedem abgehakten Satz */}
       {rest > 0 && (
         <div className="fixed inset-x-3 bottom-32 z-10 flex items-center justify-between gap-3 rounded-box border border-primary/60 bg-base-100 px-4 py-3 shadow-card">
-          <span className="font-mono text-sm">Pause {restLabel}</span>
+          <span className="font-mono text-sm">
+            Pause {restLabel}
+            {restWhy && <span className="ml-2 font-sans text-xs text-base-content/50">{restWhy}</span>}
+          </span>
           <Btn variant="primary" size="sm" onClick={() => setRest(0)}>
             Überspringen
           </Btn>

@@ -81,7 +81,19 @@ export const CFG = {
     shortSessionBelowMin: 30, // Zeitfilter-Schwelle in Minuten
     maxExercisesShortSession: 3, // max. Übungen bei kurzer Session (nur Grundübungen)
     secPerRep: 3, // Sekunden pro Wiederholung (Zeitschätzung)
-    defaultRestS: 90, // Standard-Satzpause in Sekunden (Zeitschätzung)
+    // Satzpausen in Sekunden, differenziert nach Übungstyp (Evidenz siehe restInfoFor in
+    // shared/algorithm.js: Grgic 2018 Sports Med DOI 10.1007/s40279-017-0788-x — >2 min für
+    // max. Kraftzuwachs bei Trainierten; Schoenfeld 2016 JSCR DOI 10.1519/JSC.0000000000001272 —
+    // 3 min > 1 min für Kraft + Hypertrophie; NSCA/ACSM: Kraft/Power 2–5 min, Hypertrophie
+    // Mehrgelenker 1,5–3 min, Einzelgelenker 30–90 s, Ausdauer 30–60 s)
+    heavyRepsMax: 6, // Wdh-Obergrenze, ab der eine Grundübung als „schwer“ (Kraftbereich) gilt
+    restS: {
+      compoundHeavy: 300, // Grundübung ≤6 Wdh (Kreuzheben, Kniebeuge …): 5 min (NSCA 2–5 min)
+      compound: 180, // Grundübung im Hypertrophie-Bereich: 3 min (Schoenfeld 2016: 3 min > 1 min)
+      isolation: 90, // Einzelgelenk-/Isolationsübung: 90 s (NSCA 30–90 s)
+      timed: 60, // Zeit-Übung (target_reps '30-60s', z. B. Plank): 60 s (Ausdauer 30–60 s)
+      cardio: 60, // nach Cardio-/Mobility-Session
+    },
   },
   // --- Ernährung & Kalorien (Spec N1–N8) ---
   NUTRITION: {

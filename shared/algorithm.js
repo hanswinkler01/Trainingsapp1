@@ -22,6 +22,42 @@ export function parseRepsRange(targetReps) {
   return Number.isFinite(n) && n > 0 ? [n, n] : [8, 12];
 }
 
+/** Zeit-Übung? target_reps endet auf 's' (z. B. '30-60s') -> Sekunden statt Wdh, RIR = null. */
+export function isTimedReps(targetReps) {
+  return /s\s*$/.test(String(targetReps ?? ''));
+}
+
+/**
+ * Satzpause nach Übungstyp — evidenzbasiert (Quellen via PubMed):
+ * - Grgic et al. 2018, Sports Med 48(1):137-151, DOI 10.1007/s40279-017-0788-x (PMID 28933024):
+ *   bei Trainierten sind >2 min Rest nötig für maximale Kraftzuwächse (Untrainierte 60-120 s)
+ * - Schoenfeld et al. 2016, J Strength Cond Res 30(7):1805-1812, DOI 10.1519/JSC.0000000000001272
+ *   (PMID 26605807): 8-Wochen-RCT, 3 min vs. 1 min Rest -> signifikant mehr Kraft UND Hypertrophie
+ * - Meta-Analyse RCTs, Front Physiol 2026, DOI 10.3389/fphys.2026.2032957 (PMID 43194899):
+ *   längere Interset-Pausen -> stärkere Kraftadaptation
+ * - NSCA/ACSM-Leitlinien: Kraft/Power (Mehrgelenker, 1-6 Wdh) 2-5 min; Hypertrophie Mehrgelenker
+ *   1,5-3 min; Einzelgelenker/Isolation 30-90 s; muskuläre Ausdauer 30-60 s
+ * Rückgabe: { seconds, reason } — reason ist der UI-Hinweis im Pausen-Timer.
+ */
+export function restInfoFor(exercise) {
+  const R = CFG.DAY_FORM.restS;
+  const kat = String(exercise?.kategorie ?? 'kraft');
+  if (kat === 'cardio' || kat === 'mobility') return { seconds: R.cardio, reason: 'Cardio/Mobility' };
+  if (isTimedReps(exercise?.target_reps)) return { seconds: R.timed, reason: 'Zeitübung' };
+  if (String(exercise?.category ?? '') === 'compound') {
+    const [, hi] = parseRepsRange(exercise?.target_reps);
+    return Number(hi) <= CFG.DAY_FORM.heavyRepsMax
+      ? { seconds: R.compoundHeavy, reason: 'Grundübung (schwer)' }
+      : { seconds: R.compound, reason: 'Grundübung' };
+  }
+  return { seconds: R.isolation, reason: 'Isolationsübung' };
+}
+
+/** Satzpause in Sekunden für eine Übung (siehe restInfoFor). */
+export function restSecondsFor(exercise) {
+  return restInfoFor(exercise).seconds;
+}
+
 /** Rundet ein Gewicht auf die nächste Gewichtsstufe (z. B. 2,5 kg bei Langhantel). */
 export function roundToStep(weightKg, stepKg) {
   if (stepKg <= 0) return Math.round(weightKg * 2) / 2;
@@ -149,12 +185,12 @@ export function todayRecommendation(db, exerciseId, userId = null) {
 // 2. TAGES-ANPASSUNG / CHECK-IN (Spec T13–T18)
 // ============================================================================
 
-/** Geschätzte Dauer einer Übung in Minuten (Spec T18: secPerRep + Satzpausen). */
+/** Geschätzte Dauer einer Übung in Minuten (Spec T18: secPerRep + typabhängige Satzpausen). */
 export function estimateExerciseMinutes(exercise, sets) {
   const [lo, hi] = parseRepsRange(exercise.target_reps);
   const avgReps = (lo + hi) / 2;
   const workS = sets * avgReps * CFG.DAY_FORM.secPerRep;
-  const restS = Math.max(0, sets - 1) * CFG.DAY_FORM.defaultRestS;
+  const restS = Math.max(0, sets - 1) * restSecondsFor(exercise);
   return (workS + restS) / 60;
 }
 
