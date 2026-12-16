@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-16 ~20:10 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 132 Tests grün (9 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-C3iN8qaj.js`, `/api/health` 200) · APK **v1.0.12 (versionCode 12, 6.654.587 B)** live mit Self-Update (`/app-version.json` Code 12 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
+Stand: 2026-12-16 ~20:30 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 133 Tests grün (9 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-CGhoF-un.js`, `/api/health` 200) · APK **v1.0.13 (versionCode 13, 6.654.691 B)** live mit Self-Update (`/app-version.json` Code 13 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -280,3 +280,11 @@ User-Wunsch: 90 s Pause für ALLE Übungen unpassend (v. a. Grundübungen wie Kr
 - **Genutzt in:** Pausen-Timer nach Satz-Log (`WorkoutSession.tsx` toggleSet/logCardio, Banner zeigt Grund: „Pause 3:00 · Grundübung“) und Zeitschätzung `estimateExerciseMinutes` (→ adjustWorkout totalMinutes + Dashboard) — die Schätzung wird dadurch ehrlicher (längere Pausen eingerechnet).
 - **Tests:** `tests/restIntervals.test.ts` (9 Tests: restInfoFor je Typ + estimateExerciseMinutes mit neuen Pausen). **132 Tests grün (9 Dateien)**, typecheck + build grün (Bundle `index-C3iN8qaj.js`).
 - **Release:** bump 12 / 1.0.12 → apk:version → build → cap sync → gradle assembleDebug (BUILD SUCCESSFUL, APK 6.654.587 B, enthält `index-C3iN8qaj.js`) → rsync + scp .env + compose up -d --build → scp + docker cp APK. Live: app-version.json Code 12, app-debug.apk 200, /api/health ok, Homepage `index-C3iN8qaj.js`.
+
+## Session 2026-12-16 (2) — Satzpausen RIR-adaptiv bei schweren Grundübungen (APK v1.0.13 / Code 13)
+
+User-Frage: 5 min Pause nach dem ersten Kreuzheben-Satz -> „fühlt sich kalt an“; Daten sagen doch immer 5 min bei ≤6 Wdh? Antwort recherchiert: nein — IJSPP 2019 (DOI [10.1123/ijspp.2018-0480](https://doi.org/10.1123/ijspp.2018-0480), PMID 30676141): 5×5 schwer, 3 min = 5 min leistungsgleich, self-selected ~3,5–4,5 min ebenso; JSCR 2024 (DOI [10.1519/JSC.0000000000004649](https://doi.org/10.1519/JSC.0000000000004649), PMID 38088894): perzeptiv geregelte Pausen gleichwertig; PCr nach ~3 min zu ~95 % resynthetisiert (nach 1 min nur ~65 %). "Kalt" nach 5 min ist subjektiv, physiologisch kein Problem (erst ab ~7+ min).
+
+- **Umsetzung:** `restInfoFor(exercise, lastSet)` in shared/algorithm.js — Grundübung ≤6 Wdh jetzt RIR-adaptiv: RIR ≤ 1 (Satz am Limit) → 5 min, RIR 2 → 4 min, RIR ≥ 3 (locker) → 3 min, ohne RIR → 4 min Fallback (CFG `DAY_FORM.restS.heavyByRir/heavyFallback/hardRirMax/easyRirMin`). Pausen-Banner zeigt Grund inkl. RIR („Pause 4:00 · Grundübung (schwer, RIR 2)“). Zeitschätzung (estimateExerciseMinutes) nutzt Fallback 4 min.
+- **Tests:** restIntervals.test.ts erweitert (RIR-Stufen 0/1/2/3/5/null + Fallback + estimate 8,6 min). **133 Tests grün (9 Dateien)**, typecheck + build grün (Bundle `index-CGhoF-un.js`).
+- **Release:** bump 13 / 1.0.13 → build → cap sync → gradle assembleDebug (APK 6.654.691 B, enthält `index-CGhoF-un.js`) → rsync + scp .env + compose up -d --build → scp + docker cp APK. Live: app-version.json Code 13, app-debug.apk 200, /api/health ok, Homepage `index-CGhoF-un.js`.
