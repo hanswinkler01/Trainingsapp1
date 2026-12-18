@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-16 ~20:30 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 133 Tests grün (9 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-CGhoF-un.js`, `/api/health` 200) · APK **v1.0.13 (versionCode 13, 6.654.691 B)** live mit Self-Update (`/app-version.json` Code 13 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
+Stand: 2026-12-18 ~22:35 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 136 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-CYiVYomV.js`, `/api/health` 200) · APK **v1.0.14 (versionCode 14, 6.657.103 B)** live mit Self-Update (`/app-version.json` Code 14 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -288,3 +288,12 @@ User-Frage: 5 min Pause nach dem ersten Kreuzheben-Satz -> „fühlt sich kalt a
 - **Umsetzung:** `restInfoFor(exercise, lastSet)` in shared/algorithm.js — Grundübung ≤6 Wdh jetzt RIR-adaptiv: RIR ≤ 1 (Satz am Limit) → 5 min, RIR 2 → 4 min, RIR ≥ 3 (locker) → 3 min, ohne RIR → 4 min Fallback (CFG `DAY_FORM.restS.heavyByRir/heavyFallback/hardRirMax/easyRirMin`). Pausen-Banner zeigt Grund inkl. RIR („Pause 4:00 · Grundübung (schwer, RIR 2)“). Zeitschätzung (estimateExerciseMinutes) nutzt Fallback 4 min.
 - **Tests:** restIntervals.test.ts erweitert (RIR-Stufen 0/1/2/3/5/null + Fallback + estimate 8,6 min). **133 Tests grün (9 Dateien)**, typecheck + build grün (Bundle `index-CGhoF-un.js`).
 - **Release:** bump 13 / 1.0.13 → build → cap sync → gradle assembleDebug (APK 6.654.691 B, enthält `index-CGhoF-un.js`) → rsync + scp .env + compose up -d --build → scp + docker cp APK. Live: app-version.json Code 13, app-debug.apk 200, /api/health ok, Homepage `index-CGhoF-un.js`.
+
+## Session 2026-12-18 — Fortschritts-Visualisierung im Tab „Fortschritt“ (APK v1.0.14 / Code 14)
+
+User-Wunsch: Lernfortschritt/Progression motivierender visualisieren (Screenshot zeigte nur Kennzahlen: Level 5, Badges, Lernkurve, Muskelgruppen-Chips).
+
+- **Neu:** `GET /api/workouts/progress` (server/routes/workouts.ts) liefert `weeks` (letzte 12 Wochen: Σ Satz-Load, Sätze, Ø RPE aus RIR, ACWR 28d-Fenster), `e1rm` (pro Übung bestes Brzycki-e1RM je Tag, Top 5, nur ≥2 Punkte) und `milestones` (neue Top-Gewichte je Übung, neueste zuerst, max 12).
+- **UI:** neue `src/ui/ProgressCharts.tsx`, eingebaut in Workout.tsx Tab „Fortschritt“ (vor AdaptationPanel): Linien-Chart Kraftverlauf (e1RM) pro Übung mit Legende + Delta „+x kg“, Balken-Chart Volumen pro Woche (t), ACWR-Linie mit Sweet-Spot-Band 0,8–1,3 + Deload-Schwelle 1,3, Meilensteine-Liste. Reines SVG (viewBox 320×140, w-full) — skaliert auf 360 px, Farben MCI (primary #FF6B00, success #22C55E). API-Typen in src/api.ts (`ProgressResponse`, `getProgress`).
+- **Tests:** `tests/progress.test.ts` (3 Route-Tests mit Temp-DB: 12 Wochen-KPIs, e1RM-Punkte steigen mit Gewicht, Meilensteine [70,65,60] neueste zuerst). **136 Tests grün (10 Dateien)**, typecheck + build grün (Bundle `index-CYiVYomV.js`).
+- **Release:** bump 14 / 1.0.14 → build → cap sync → gradle assembleDebug (APK 6.657.103 B, enthält `index-CYiVYomV.js`) → rsync + scp .env + compose up -d --build → scp + docker cp APK. Live: app-version.json Code 14, app-debug.apk 200, /api/health ok, Homepage `index-CYiVYomV.js`.
