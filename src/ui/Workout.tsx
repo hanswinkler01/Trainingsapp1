@@ -3,6 +3,7 @@ import { api, todayISO, type Gamification, type WorkoutEntry, type WorkoutLogRow
 import { CFG } from '../../shared/config';
 import { adjustWorkout } from '../../shared/algorithm.js';
 import { UpcomingPlan } from './UpcomingPlan';
+import { ProgressCharts } from './ProgressCharts';
 import { WeekStrip } from './WeekStrip';
 import { WorkoutSession } from './WorkoutSession';
 import { CardioPanel } from './CardioPanel';
@@ -282,7 +283,9 @@ export function Workout() {
             </Card>
           )}
 
-          {/* Belastungssteuerung: ACWR, Woche/Phase, Cardio/Mobility 7d */}
+          {/* Verlauf-Charts: e1RM pro Übung, Volumen/ACWR pro Woche, Meilensteine */}
+          <ProgressCharts />
+
           {/* Belastungssteuerung (ACWR, Phase, Wochen-Update) — von der Heute-Seite hierher verschoben */}
           <AdaptationPanel />
 

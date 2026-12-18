@@ -7,6 +7,8 @@ import {
   applyStoredOrder,
   applyPainGuard,
   bundleDuplicateExercises,
+  brzycki1RM,
+  rirToRpe,
   acwrFromDailyLoads,
   bodyAverages,
   dailyLoads,
@@ -292,6 +294,90 @@ function dayPlan(db: ReturnType<typeof getDb>, userId: number, date: string) {
 
 workoutsRouter.get('/today', (req, res) => {
   res.json(dayPlan(getDb(), req.userId as number, todayISO()));
+});
+
+// Fortschritts-Visualisierung (Fortschritt-Tab): Wochen-KPIs (Volumen/Sätze/Ø RPE/ACWR),
+// e1RM-Verlauf (Brzycki) pro Übung + Meilensteine (neue Top-Gewichte)
+workoutsRouter.get('/progress', (req, res) => {
+  const db = getDb();
+  const userId = req.userId as number;
+  const today = todayISO();
+  const hf = hfZonesForUser(db, userId);
+
+  // Letzte 12 Wochen: Volumen = Σ setLoad, Sätze, Ø RPE aus RIR, ACWR (28-Tage-Fenster bis Wochenende)
+  const weeks: { weekStart: string; volume: number; sets: number; avgRpe: number | null; acwr: number | null }[] = [];
+  let ws = mondayOfISO(today);
+  for (let i = 0; i < 12; i++) {
+    const we = shiftDateISO(ws, 6);
+    const volume = (dailyLoads(db, userId, 7, we, hf) as number[]).reduce((a, b) => a + b, 0);
+    const row = db
+      .prepare('SELECT COUNT(*) AS n, AVG(rir) AS rirAvg FROM workout_logs WHERE user_id = ? AND date >= ? AND date <= ?')
+      .get(userId, ws, we) as { n: number; rirAvg: number | null };
+    const acwr = acwrFromDailyLoads(dailyLoads(db, userId, 28, we, hf) as number[]).acwr;
+    weeks.unshift({
+      weekStart: ws,
+      volume: Math.round(volume),
+      sets: Number(row.n ?? 0),
+      avgRpe: row.rirAvg != null ? rirToRpe(Number(row.rirAvg)) : null,
+      acwr,
+    });
+    ws = shiftDateISO(ws, -7);
+  }
+
+  // e1RM-Verlauf pro Übung: bestes Brzycki-e1RM je (Übung, Tag), Top 5 nach Datenpunkten
+  const liftRows = db
+    .prepare(
+      `SELECT w.date, w.exercise_id, e.name, w.weight_kg, w.reps FROM workout_logs w
+       JOIN exercises e ON e.id = w.exercise_id
+       WHERE w.user_id = ? AND w.weight_kg > 0 AND w.reps >= 1 AND w.reps <= 10 ORDER BY w.date`,
+    )
+    .all(userId) as { date: string; exercise_id: string; name: string; weight_kg: number; reps: number }[];
+  const byEx = new Map<string, { name: string; byDate: Map<string, number> }>();
+  for (const r of liftRows) {
+    const e1rm = brzycki1RM(Number(r.weight_kg), Number(r.reps));
+    const ex = byEx.get(r.exercise_id) ?? { name: r.name, byDate: new Map<string, number>() };
+    ex.byDate.set(r.date, Math.max(ex.byDate.get(r.date) ?? 0, e1rm));
+    byEx.set(r.exercise_id, ex);
+  }
+  const e1rm = [...byEx.entries()]
+    .map(([exercise_id, v]) => ({
+      exercise_id,
+      name: v.name,
+      points: [...v.byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, e]) => ({ date, e1rm: Math.round(e * 10) / 10 })),
+    }))
+    .filter((x) => x.points.length >= 2)
+    .sort((a, b) => b.points.length - a.points.length)
+    .slice(0, 5);
+
+  // Meilensteine: jedes Datum mit neuem Top-Gewicht je Übung
+  const topRows = db
+    .prepare(
+      `SELECT w.date, w.exercise_id, e.name, w.weight_kg, w.reps FROM workout_logs w
+       JOIN exercises e ON e.id = w.exercise_id
+       WHERE w.user_id = ? AND w.weight_kg > 0 ORDER BY w.date`,
+    )
+    .all(userId) as { date: string; exercise_id: string; name: string; weight_kg: number; reps: number }[];
+  const bestW = new Map<string, number>();
+  const byExDate = new Map<string, Map<string, { w: number; reps: number }>>();
+  for (const r of topRows) {
+    const m = byExDate.get(r.exercise_id) ?? new Map<string, { w: number; reps: number }>();
+    const cur = m.get(r.date);
+    if (!cur || Number(r.weight_kg) > cur.w) m.set(r.date, { w: Number(r.weight_kg), reps: Number(r.reps) });
+    byExDate.set(r.exercise_id, m);
+  }
+  const milestones: { date: string; exercise_id: string; name: string; weight_kg: number; reps: number }[] = [];
+  for (const [exId, m] of byExDate) {
+    const name = liftRows.find((r) => r.exercise_id === exId)?.name ?? exId;
+    for (const [date, v] of [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      if (v.w > (bestW.get(exId) ?? 0)) {
+        milestones.push({ date, exercise_id: exId, name, weight_kg: v.w, reps: v.reps });
+        bestW.set(exId, v.w);
+      }
+    }
+  }
+  milestones.sort((a, b) => (a.date < b.date ? 1 : -1));
+
+  res.json({ weeks, e1rm, milestones: milestones.slice(0, 12) });
 });
 
 // Plan für ein konkretes Datum (Vorschau kommender Trainings inkl. gespeicherter Swaps)

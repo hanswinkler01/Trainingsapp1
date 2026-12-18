@@ -333,6 +333,32 @@ export interface WorkoutLogRow {
   created_at: string;
 }
 
+/** Fortschritts-Visualisierung (GET /api/workouts/progress). */
+export interface ProgressWeek {
+  weekStart: string;
+  volume: number; // Σ Satz-Load (kg·Wdh·RPE/10 + TRIMP + Mobility)
+  sets: number;
+  avgRpe: number | null;
+  acwr: number | null;
+}
+export interface E1rmSeries {
+  exercise_id: string;
+  name: string;
+  points: { date: string; e1rm: number }[];
+}
+export interface Milestone {
+  date: string;
+  exercise_id: string;
+  name: string;
+  weight_kg: number;
+  reps: number;
+}
+export interface ProgressResponse {
+  weeks: ProgressWeek[];
+  e1rm: E1rmSeries[];
+  milestones: Milestone[];
+}
+
 export interface NutritionLogRow {
   id: number;
   date: string;
@@ -526,6 +552,8 @@ export const api = {
   getLogDates: () => req<{ dates: string[] }>('/api/workouts/logs/dates'),
   /** Alle Logs (LIMIT 200, neueste zuerst) + totalDates = Gesamtzahl der Trainingstage. */
   getAllLogs: () => req<{ logs: WorkoutLogRow[]; totalDates: number }>('/api/workouts/logs'),
+  /** Fortschritts-Charts: Wochen-KPIs + ACWR, e1RM-Verlauf pro Übung, Meilensteine. */
+  getProgress: () => req<ProgressResponse>('/api/workouts/progress'),
   getNutritionSummary: (date: string) => req<NutritionSummary>(`/api/nutrition/summary?date=${date}`),
   addNutritionLog: (body: { date: string; meal: string; name: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number }) =>
     req<{ log: NutritionLogRow }>('/api/nutrition/logs', { method: 'POST', body: JSON.stringify(body) }),
