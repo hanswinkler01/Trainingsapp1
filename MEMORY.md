@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-18 ~23:02 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-3wqNQ68v.js`, `/api/health` 200) · APK **v1.0.16 (versionCode 16, 6.658.711 B)** live mit Self-Update (`/app-version.json` Code 16 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
+Stand: 2026-12-18 ~23:12 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-3wqNQ68v.js`, SW-Cache `traningsapp-v33`, `/api/health` 200) · APK **v1.0.17 (versionCode 17, 6.658.747 B)** live mit Self-Update (`/app-version.json` Code 17 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -316,3 +316,10 @@ User-Wunsch: Beim e1RM-Kraftverlauf sollen auch andere regelmäßig gemachte Üb
 - **Client (ProgressCharts.tsx):** initial Top 5 als Chips; "+ hinzufügen"-Chip öffnet den bestehenden ExercisePicker (Bottom-Sheet mit Suche) über alle Übungen mit Verlauf, die noch nicht angezeigt sind; Auswahl fügt Chip + Linie hinzu. Bestehende Chip-Mechanik (Klick = blass toggeln) bleibt.
 - **Tests:** progress.test.ts prüft, dass alle Serien mit >=2 Punkten ankommen. **137 Tests grün**, typecheck + build grün (Bundle `index-3wqNQ68v.js`).
 - **Release:** bump 16 / 1.0.16 -> build -> cap sync -> gradle (APK 6.658.711 B, enthält `index-3wqNQ68v.js`) -> rsync + .env + compose -> scp + docker cp APK. Live: Code 16, APK 200, health ok, Homepage `index-3wqNQ68v.js`.
+
+## Session 2026-12-18 (4) — SW-Cache-Bump v33 (APK v1.0.17 / Code 17)
+
+User meldete: „Bisher hat sich nichts verändert“ — Browser zeigte trotz Deploy v1.0.16 den alten Fortschritt-Tab. Ursache: `public/sw.js` cached statische Assets cache-first mit `CACHE = 'traningsapp-v32'` (seit Monaten nicht gebumpt) — der alte SW servierte stale Assets.
+
+- **Fix:** `CACHE = 'traningsapp-v33'` in public/sw.js. Nach JEDEM Web-Deploy/Release die SW-Cache-Version bumpen (neue Regel!), sonst holt der aktive SW alte Assets. Navigation (/index.html) ist network-first — nur die gecachten Hash-Assets waren das Problem; nach v33 installiert der Browser den neuen SW (skipWaiting + clients.claim), löscht alte Caches.
+- **Release:** bump 17 / 1.0.17 → vitest 137 grün + typecheck + build (Bundle `index-3wqNQ68v.js`, sw.js v33 in dist) → cap sync → gradle (APK 6.658.747 B, enthält sw.js v33 + neues Bundle) → rsync + .env + compose → scp + docker cp APK. Live: Code 17, `/sw.js` → v33, APK 200, health ok, Homepage `index-3wqNQ68v.js`. **Browser/app neu laden** — dann ist der „+ hinzufügen“-Chip im Kraftverlauf da; in der APK Self-Update v1.0.17 installieren.
