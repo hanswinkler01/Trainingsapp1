@@ -234,7 +234,8 @@ export function ProgressCharts() {
     api.getProgress().then(setData).catch(console.error);
   }, []);
   useEffect(() => {
-    if (data && selected === null) setSelected(data.e1rm.slice(0, 5).map((s) => s.exercise_id));
+    // initial: nur Übungen mit >=2 Punkten (echter Verlauf), Top 5 — 1-Punkt-Übungen bleiben für „+ hinzufügen“
+    if (data && selected === null) setSelected(data.e1rm.filter((s) => s.points.length >= 2).slice(0, 5).map((s) => s.exercise_id));
   }, [data, selected]);
   const allSeries = useMemo(
     () =>

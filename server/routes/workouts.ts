@@ -345,9 +345,9 @@ workoutsRouter.get('/progress', (req, res) => {
       name: String(v.name ?? '').trim() || exercise_id,
       points: [...v.byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, e]) => ({ date, e1rm: Math.round(e * 10) / 10 })),
     }))
-    .filter((x) => x.points.length >= 2)
+    .filter((x) => x.points.length >= 1)
     .sort((a, b) => b.points.length - a.points.length)
-    .slice(0, 30); // alle regelmäßigen Übungen — Client zeigt Top 5 + „weitere hinzufügen“
+    .slice(0, 30); // alle geloggten Übungen (auch 1 Punkt) — Client zeigt Top-5-Mehrfachpunkte + „+ hinzufügen“
 
   // Meilensteine: jedes Datum mit neuem Top-Gewicht je Übung
   const topRows = db

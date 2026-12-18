@@ -28,6 +28,7 @@ app.use('/api/workouts', workoutsRouter);
 let exA: string;
 let exB: string;
 let exBName: string;
+let exC: string;
 
 beforeAll(() => {
   db = getDb();
@@ -36,10 +37,11 @@ beforeAll(() => {
     `INSERT INTO user_profile (user_id, goal, sex, age, height_cm, weight_kg, pal, calorie_target_kcal, protein_g, carbs_g, fat_g)
      VALUES (1, 'muscle', 'm', 30, 180, 80, 1.55, 2500, 170, 300, 80)`,
   ).run();
-  const kraft = db.prepare(`SELECT id, name FROM exercises WHERE (kategorie IS NULL OR kategorie = 'kraft') ORDER BY id LIMIT 2`).all() as { id: string; name: string }[];
+  const kraft = db.prepare(`SELECT id, name FROM exercises WHERE (kategorie IS NULL OR kategorie = 'kraft') ORDER BY id LIMIT 3`).all() as { id: string; name: string }[];
   exA = kraft[0]!.id;
   exB = kraft[1]!.id;
   exBName = kraft[1]!.name;
+  exC = kraft[2]!.id;
   const d1 = shiftDateISO(todayISO(), -14); // vor 2 Wochen
   const d2 = shiftDateISO(todayISO(), -7); // letzte Woche
   const d3 = todayISO(); // heute
@@ -53,6 +55,8 @@ beforeAll(() => {
   ins.run(d2, exB, 1, 20, 10, 3);
   ins.run(d3, exB, 1, 20, 10, 3);
   ins.run(d3, exB, 2, 25, 20, 2);
+  // Übung C: nur ein einziger Satz (≤10 Wdh, sonst nicht in liftRows) -> 1-Punkt-Serie für „+ hinzufügen“
+  ins.run(d2, exC, 1, 12, 8, 2);
   server = app.listen(0);
   const addr = server.address();
   if (addr == null || typeof addr === 'string') throw new Error('kein Port');
@@ -85,6 +89,10 @@ describe('GET /api/workouts/progress', () => {
     const b = body.e1rm.find((s) => s.exercise_id === exB);
     expect(b).toBeDefined();
     expect(b!.points.length).toBe(2);
+    // auch 1-Punkt-Serien kommen an (Picker „+ hinzufügen“)
+    const c = body.e1rm.find((s) => s.exercise_id === exC);
+    expect(c).toBeDefined();
+    expect(c!.points.length).toBe(1);
     // e1RM steigt mit dem Gewicht (Brzycki: 70×36/(37−5) = 78,75)
     const last = a!.points[a!.points.length - 1]!;
     expect(last.e1rm).toBeCloseTo((70 * 36) / (37 - 5), 1);
