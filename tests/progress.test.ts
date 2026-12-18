@@ -81,6 +81,10 @@ describe('GET /api/workouts/progress', () => {
     const a = body.e1rm.find((s) => s.exercise_id === exA);
     expect(a).toBeDefined();
     expect(a!.points.length).toBe(3); // 3 Trainingstage
+    // alle Übungen mit >=2 Punkten kommen an (nicht nur Top 5) — Client kann per „+“ nachladen
+    const b = body.e1rm.find((s) => s.exercise_id === exB);
+    expect(b).toBeDefined();
+    expect(b!.points.length).toBe(2);
     // e1RM steigt mit dem Gewicht (Brzycki: 70×36/(37−5) = 78,75)
     const last = a!.points[a!.points.length - 1]!;
     expect(last.e1rm).toBeCloseTo((70 * 36) / (37 - 5), 1);

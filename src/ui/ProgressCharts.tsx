@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type ProgressResponse, type ProgressWeek } from '../api';
+import { api, type ExerciseRow, type ProgressResponse, type ProgressWeek } from '../api';
 import { CFG } from '../../shared/config';
 import { Card, Chip3d } from './components';
+import { ExercisePicker } from './ExercisePicker';
 
 /**
  * ProgressCharts — motivierende Verlaufs-Visualisierung im Workout-Tab „Fortschritt“:
@@ -226,23 +227,39 @@ const fmtDe = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.sli
 export function ProgressCharts() {
   const [data, setData] = useState<ProgressResponse | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // Angezeigte e1RM-Serien: initial Top 5, dann per „+ hinzufügen“ erweiterbar
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   useEffect(() => {
     api.getProgress().then(setData).catch(console.error);
   }, []);
-  const e1rmSeries = useMemo(
+  useEffect(() => {
+    if (data && selected === null) setSelected(data.e1rm.slice(0, 5).map((s) => s.exercise_id));
+  }, [data, selected]);
+  const allSeries = useMemo(
     () =>
       (data?.e1rm ?? []).map((s, i) => ({
+        exercise_id: s.exercise_id,
         name: s.name,
         color: SERIES_COLORS[i % SERIES_COLORS.length] ?? '#FF6B00',
         pts: s.points.map((p) => ({ label: p.date, v: p.e1rm })),
       })),
     [data],
   );
+  const e1rmSeries = useMemo(() => allSeries.filter((s) => selected?.includes(s.exercise_id) ?? false), [allSeries, selected]);
   const e1rmLabels = useMemo(() => {
     const set = new Set<string>();
     for (const s of e1rmSeries) for (const p of s.pts) set.add(p.label);
     return [...set].sort().slice(-14);
   }, [e1rmSeries]);
+  // Picker-Items: alle Übungen mit Verlauf, die noch nicht angezeigt werden
+  const pickerItems = useMemo(
+    () =>
+      allSeries
+        .filter((s) => !selected?.includes(s.exercise_id))
+        .map((s) => ({ id: s.exercise_id, name: s.name, muscle_group: '', category: 'isolation', equipment: 'bodyweight' }) as unknown as ExerciseRow),
+    [allSeries, selected],
+  );
   if (!data) return null;
 
   const toggle = (name: string) =>
@@ -271,14 +288,19 @@ export function ProgressCharts() {
               </div>
             </details>
           </div>
-          {/* Serien-Auswahl: Klick blendet eine Übung aus/ein (blass), damit der Chart bei vielen Übungen lesbar bleibt */}
+          {/* Serien-Auswahl: Klick blendet eine Übung aus/ein (blass); „+“ fügt weitere geloggte Übungen hinzu */}
           <div className="flex flex-wrap gap-1">
             {e1rmSeries.map((s) => (
-              <Chip3d key={s.name} pressed={!hidden.has(s.name)} className="gap-1 px-2 py-0.5 text-xs" onClick={() => toggle(s.name)} aria-pressed={!hidden.has(s.name)}>
+              <Chip3d key={s.exercise_id} pressed={!hidden.has(s.name)} className="gap-1 px-2 py-0.5 text-xs" onClick={() => toggle(s.name)} aria-pressed={!hidden.has(s.name)}>
                 <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />
                 <span className="max-w-36 truncate">{s.name}</span>
               </Chip3d>
             ))}
+            {pickerItems.length > 0 && (
+              <Chip3d pressed={false} className="px-2 py-0.5 text-xs" onClick={() => setPickerOpen(true)} aria-label="Weitere Übung zum Kraftverlauf hinzufügen">
+                ＋ hinzufügen
+              </Chip3d>
+            )}
           </div>
           <LineChart series={e1rmSeries} labels={e1rmLabels} unit="kg" hidden={hidden} />
           <ul className="flex flex-wrap gap-x-3 gap-y-1">
@@ -315,6 +337,20 @@ export function ProgressCharts() {
         <AcwrChart weeks={data.weeks} />
         <p className="text-xs text-base-content/50">ACWR = Belastung der letzten 7 Tage ÷ Ø der letzten 28 Tage. 0,8–1,3 = Sweet Spot, über 1,3 → Deload.</p>
       </Card>
+
+      {/* Picker: weitere geloggte Übungen zum Kraftverlauf hinzufügen */}
+      {pickerOpen && (
+        <ExercisePicker
+          title="Übung zum Kraftverlauf hinzufügen"
+          items={pickerItems}
+          loading={false}
+          onSelect={(ex) => {
+            setSelected((prev) => [...(prev ?? []), ex.id]);
+            setPickerOpen(false);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
 
       {data.milestones.length > 0 && (
         <Card compact className="space-y-2">
