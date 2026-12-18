@@ -342,7 +342,7 @@ workoutsRouter.get('/progress', (req, res) => {
   const e1rm = [...byEx.entries()]
     .map(([exercise_id, v]) => ({
       exercise_id,
-      name: v.name,
+      name: String(v.name ?? '').trim() || exercise_id,
       points: [...v.byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, e]) => ({ date, e1rm: Math.round(e * 10) / 10 })),
     }))
     .filter((x) => x.points.length >= 2)
@@ -365,9 +365,11 @@ workoutsRouter.get('/progress', (req, res) => {
     if (!cur || Number(r.weight_kg) > cur.w) m.set(r.date, { w: Number(r.weight_kg), reps: Number(r.reps) });
     byExDate.set(r.exercise_id, m);
   }
+  const nameOf = (id: string) =>
+    ((db.prepare('SELECT name FROM exercises WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? '').trim() || id;
   const milestones: { date: string; exercise_id: string; name: string; weight_kg: number; reps: number }[] = [];
   for (const [exId, m] of byExDate) {
-    const name = liftRows.find((r) => r.exercise_id === exId)?.name ?? exId;
+    const name = nameOf(exId);
     for (const [date, v] of [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       if (v.w > (bestW.get(exId) ?? 0)) {
         milestones.push({ date, exercise_id: exId, name, weight_kg: v.w, reps: v.reps });
