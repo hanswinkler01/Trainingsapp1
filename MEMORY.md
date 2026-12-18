@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-18 ~23:20 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-6yyi3ZTw.js`, SW-Cache `traningsapp-v34`, `/api/health` 200) · APK **v1.0.18 (versionCode 18)** live mit Self-Update (`/app-version.json` Code 18 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
+Stand: 2026-12-18 ~23:25 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-Ck5y0iGD.js`, SW-Cache `traningsapp-v35`, `/api/health` 200) · APK **v1.0.19 (versionCode 19)** live mit Self-Update (`/app-version.json` Code 19 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -331,3 +331,12 @@ User: Fortschritt-Tab weiter unverändert (kein „+ hinzufügen“-Chip). Zwei 
 1. **Logik:** Server lieferte e1rm nur für >=2 Punkte; initial wurden Top 5 ausgewählt — bei wenigen Serien war der Picker leer und der Chip verschwand. Jetzt: Server liefert alle Serien mit >=1 Punkt (max 30); Client zeigt initial nur >=2-Punkt-Serien (Top 5), der „+ hinzufügen“-Picker listet alle übrigen geloggten Übungen (auch 1-Punkt). Test: exC mit einem Satz -> 1-Punkt-Serie kommt an.
 2. **Stale-Bundle:** index.html lag im SW-Asset-Cache (cache-first). Jetzt: SW v34, ASSETS ohne `/` und `/index.html` (Navigation bleibt network-first), `register('/sw.js', { updateViaCache: 'none' })` in main.tsx. SW-Cache-Version bei JEDEM Release bumpen (v33 -> v34).
 - **Release:** bump 18 / 1.0.18 -> 137 Tests grün + typecheck + build (Bundle `index-6yyi3ZTw.js`, sw.js v34) -> cap sync -> gradle (APK enthält v34 + neues Bundle) -> rsync + .env + compose -> scp + docker cp APK. Live: Code 18, /sw.js -> v34, APK 200, health ok, Homepage `index-6yyi3ZTw.js`. Browser: 1–2× neu laden; APK: Self-Update v1.0.18 installieren.
+
+## Session 2026-12-18 (6) — Kraftverlauf: eigene Farbe pro Übung + Punkte durchgehend verbunden (APK v1.0.19 / Code 19)
+
+User-Feedback zum Screenshot: Farben wiederholten sich (zwei Übungen grün), und Punkte waren bei Datums-Lücken nicht verbunden.
+
+- **Farbe pro Übung stabil:** `colorFor(exercise_id)` in ProgressCharts.tsx — djb2-Hash der id -> `hsl(h 72% 55%)`: jede Übung bekommt IMMER dieselbe, eindeutige Farbe (kein Index-Shift mehr), guter Kontrast auf dunklem Grund.
+- **Verlauf durchgehend:** LineChart zeichnet jetzt eine durchgehende Polyline über alle Punkte einer Serie (auch über Tage ohne Training hinweg), statt Segmentlücken.
+- **SW:** v35 mitbumpen (Regel: bei jedem Release SW-Cache-Version erhöhen).
+- **Release:** bump 19 / 1.0.19 -> 137 Tests grün + typecheck + build (Bundle `index-Ck5y0iGD.js`, sw.js v35) -> cap sync -> gradle -> rsync + .env + compose -> scp + docker cp APK. Live: Code 19, /sw.js -> v35, APK 200, Homepage `index-Ck5y0iGD.js`.
