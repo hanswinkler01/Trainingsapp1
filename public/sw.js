@@ -1,6 +1,6 @@
 // Service Worker: Cache-first für die App-Shell (statische Assets),
 // NETZWERK-ONLY für /api/* (Login, Daten — niemals cachen!).
-const CACHE = 'traningsapp-v34'; // bei jedem Release bumpen — sonst serviert der alte SW stale Assets
+const CACHE = 'traningsapp-v35'; // bei jedem Release bumpen — sonst serviert der alte SW stale Assets
 const ASSETS = ['/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']; // KEIN index.html — Navigation ist network-first
 
 self.addEventListener('install', (event) => {

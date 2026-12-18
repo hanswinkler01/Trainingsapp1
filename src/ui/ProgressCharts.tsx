@@ -13,7 +13,12 @@ import { ExercisePicker } from './ExercisePicker';
  * Daten: GET /api/workouts/progress. Reines SVG (kein Chart-Lib), skaliert auf 360 px.
  */
 
-const SERIES_COLORS = ['#FF6B00', '#22C55E', '#60A5FA', '#FACC15', '#F472B6'];
+/** Stabile, eindeutige Farbe pro Übung: djb2-Hash der exercise_id -> HSL (guter Kontrast auf dunklem Grund). */
+function colorFor(id: string): string {
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) h = ((h << 5) + h + id.charCodeAt(i)) | 0;
+  return `hsl(${((h % 360) + 360) % 360} 72% 55%)`;
+}
 const W = 320;
 const H = 150;
 const PAD = { l: 28, r: 8, t: 12, b: 20 };
@@ -74,7 +79,7 @@ function axes({ labels, lo, hi, y, unit }: { labels: string[]; lo: number; hi: n
   );
 }
 
-/** Linien-Chart mit gemeinsamer x-Achse (Labels) — Lücken als Segmentlücken. */
+/** Linien-Chart mit gemeinsamer x-Achse (Labels) — Punkte werden durchgehend verbunden (auch über Tage ohne Training). */
 function LineChart({ series, labels, unit, hidden }: { series: { name: string; color: string; pts: Pt[] }[]; labels: string[]; unit: string; hidden: Set<string> }) {
   const all = series.flatMap((s) => s.pts.map((p) => p.v));
   if (labels.length < 2 || all.length === 0)
@@ -86,30 +91,23 @@ function LineChart({ series, labels, unit, hidden }: { series: { name: string; c
       {axes({ labels: labels.map((l) => l.slice(5)), lo, hi, y, unit })}
       {series.map((s) => {
         const dim = hidden.has(s.name);
-        const segs: { pts: string[]; lastIdx: number }[] = [];
-        let cur: { pts: string[]; lastIdx: number } | null = null;
-        for (const p of s.pts) {
-          const i = idxOf.get(p.label);
-          if (i == null) continue;
-          if (cur && i !== cur.lastIdx + 1) {
-            segs.push(cur);
-            cur = null;
-          }
-          if (!cur) cur = { pts: [], lastIdx: i };
-          cur.pts.push(`${xPos(i, labels.length)},${y(p.v)}`);
-          cur.lastIdx = i;
-        }
-        if (cur) segs.push(cur);
+        const pts = s.pts
+          .map((p) => ({ p, i: idxOf.get(p.label) }))
+          .filter((x): x is { p: Pt; i: number } => x.i != null)
+          .map((x) => ({ cx: xPos(x.i, labels.length), cy: y(x.p.v), key: x.p.label }));
         return (
           <g key={s.name} opacity={dim ? 0.12 : 1}>
-            {segs.map((seg, k) => (
-              <polyline key={k} points={seg.pts.join(' ')} fill="none" stroke={s.color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline
+              points={pts.map((q) => `${q.cx},${q.cy}`).join(' ')}
+              fill="none"
+              stroke={s.color}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {pts.map((q) => (
+              <circle key={q.key} cx={q.cx} cy={q.cy} r="2.6" fill={s.color} />
             ))}
-            {s.pts.map((p) => {
-              const i = idxOf.get(p.label);
-              if (i == null) return null;
-              return <circle key={p.label} cx={xPos(i, labels.length)} cy={y(p.v)} r="2.6" fill={s.color} />;
-            })}
           </g>
         );
       })}
@@ -239,10 +237,10 @@ export function ProgressCharts() {
   }, [data, selected]);
   const allSeries = useMemo(
     () =>
-      (data?.e1rm ?? []).map((s, i) => ({
+      (data?.e1rm ?? []).map((s) => ({
         exercise_id: s.exercise_id,
         name: s.name,
-        color: SERIES_COLORS[i % SERIES_COLORS.length] ?? '#FF6B00',
+        color: colorFor(s.exercise_id),
         pts: s.points.map((p) => ({ label: p.date, v: p.e1rm })),
       })),
     [data],
