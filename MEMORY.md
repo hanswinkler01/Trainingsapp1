@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-18 ~23:12 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-3wqNQ68v.js`, SW-Cache `traningsapp-v33`, `/api/health` 200) · APK **v1.0.17 (versionCode 17, 6.658.747 B)** live mit Self-Update (`/app-version.json` Code 17 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
+Stand: 2026-12-18 ~23:20 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-6yyi3ZTw.js`, SW-Cache `traningsapp-v34`, `/api/health` 200) · APK **v1.0.18 (versionCode 18)** live mit Self-Update (`/app-version.json` Code 18 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -323,3 +323,11 @@ User meldete: „Bisher hat sich nichts verändert“ — Browser zeigte trotz D
 
 - **Fix:** `CACHE = 'traningsapp-v33'` in public/sw.js. Nach JEDEM Web-Deploy/Release die SW-Cache-Version bumpen (neue Regel!), sonst holt der aktive SW alte Assets. Navigation (/index.html) ist network-first — nur die gecachten Hash-Assets waren das Problem; nach v33 installiert der Browser den neuen SW (skipWaiting + clients.claim), löscht alte Caches.
 - **Release:** bump 17 / 1.0.17 → vitest 137 grün + typecheck + build (Bundle `index-3wqNQ68v.js`, sw.js v33 in dist) → cap sync → gradle (APK 6.658.747 B, enthält sw.js v33 + neues Bundle) → rsync + .env + compose → scp + docker cp APK. Live: Code 17, `/sw.js` → v33, APK 200, health ok, Homepage `index-3wqNQ68v.js`. **Browser/app neu laden** — dann ist der „+ hinzufügen“-Chip im Kraftverlauf da; in der APK Self-Update v1.0.17 installieren.
+
+## Session 2026-12-18 (5) — „+ hinzufügen“ sichtbar + SW-Stale-Wurzel beseitigt (APK v1.0.18 / Code 18)
+
+User: Fortschritt-Tab weiter unverändert (kein „+ hinzufügen“-Chip). Zwei Ursachen an der Wurzel gefixt:
+
+1. **Logik:** Server lieferte e1rm nur für >=2 Punkte; initial wurden Top 5 ausgewählt — bei wenigen Serien war der Picker leer und der Chip verschwand. Jetzt: Server liefert alle Serien mit >=1 Punkt (max 30); Client zeigt initial nur >=2-Punkt-Serien (Top 5), der „+ hinzufügen“-Picker listet alle übrigen geloggten Übungen (auch 1-Punkt). Test: exC mit einem Satz -> 1-Punkt-Serie kommt an.
+2. **Stale-Bundle:** index.html lag im SW-Asset-Cache (cache-first). Jetzt: SW v34, ASSETS ohne `/` und `/index.html` (Navigation bleibt network-first), `register('/sw.js', { updateViaCache: 'none' })` in main.tsx. SW-Cache-Version bei JEDEM Release bumpen (v33 -> v34).
+- **Release:** bump 18 / 1.0.18 -> 137 Tests grün + typecheck + build (Bundle `index-6yyi3ZTw.js`, sw.js v34) -> cap sync -> gradle (APK enthält v34 + neues Bundle) -> rsync + .env + compose -> scp + docker cp APK. Live: Code 18, /sw.js -> v34, APK 200, health ok, Homepage `index-6yyi3ZTw.js`. Browser: 1–2× neu laden; APK: Self-Update v1.0.18 installieren.
