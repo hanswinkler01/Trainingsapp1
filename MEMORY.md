@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-18 ~22:50 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-J54BJyJV.js`, `/api/health` 200) · APK **v1.0.15 (versionCode 15, 6.658.467 B)** live mit Self-Update (`/app-version.json` Code 15 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
+Stand: 2026-12-18 ~23:02 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-3wqNQ68v.js`, `/api/health` 200) · APK **v1.0.16 (versionCode 16, 6.658.711 B)** live mit Self-Update (`/app-version.json` Code 16 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -307,3 +307,12 @@ Feedback zu v1.0.14-Screenshots: Meilensteine unordentlich (snake_case-IDs, abge
 - **Kraftverlauf bei vielen Übungen:** Chip-Leiste über dem Chart — Klick toggelt Übung aus/ein (inaktive Linien blass, Legende bleibt). Plus „i“-Info-Popover zu Brzycki: Formel `e1RM = Gewicht × 36 ÷ (37 − Wdh)`, Beispiel 70 kg × 5 → 78,8 kg, gültig bis ca. 10 Wdh, Quelle Brzycki, NSCA Journal 1993;15(2):64–66 (nicht PubMed-indexiert; per NSCA-Original zitiert).
 - **Tests:** progress.test.ts +1 (Meilenstein-Name ist lesbarer Name auch bei >10 Wdh). **137 Tests grün (10 Dateien)**, typecheck + build grün (Bundle `index-J54BJyJV.js`).
 - **Release:** bump 15 / 1.0.15 → build → cap sync → gradle (APK 6.658.467 B, enthält `index-J54BJyJV.js`) → rsync + .env + compose → scp + docker cp APK. Live: Code 15, APK 200, health ok, Homepage `index-J54BJyJV.js`.
+
+## Session 2026-12-18 (3) — Kraftverlauf: weitere Übungen per Hinzufügen-Button (APK v1.0.16 / Code 16)
+
+User-Wunsch: Beim e1RM-Kraftverlauf sollen auch andere regelmäßig gemachte Übungen hinzufügbar sein (nicht nur Top 5 automatisch).
+
+- **Server:** `GET /api/workouts/progress` liefert `e1rm` jetzt für ALLE Übungen mit >=2 Punkten (max 30, sortiert nach Datenpunkten) statt nur Top 5.
+- **Client (ProgressCharts.tsx):** initial Top 5 als Chips; "+ hinzufügen"-Chip öffnet den bestehenden ExercisePicker (Bottom-Sheet mit Suche) über alle Übungen mit Verlauf, die noch nicht angezeigt sind; Auswahl fügt Chip + Linie hinzu. Bestehende Chip-Mechanik (Klick = blass toggeln) bleibt.
+- **Tests:** progress.test.ts prüft, dass alle Serien mit >=2 Punkten ankommen. **137 Tests grün**, typecheck + build grün (Bundle `index-3wqNQ68v.js`).
+- **Release:** bump 16 / 1.0.16 -> build -> cap sync -> gradle (APK 6.658.711 B, enthält `index-3wqNQ68v.js`) -> rsync + .env + compose -> scp + docker cp APK. Live: Code 16, APK 200, health ok, Homepage `index-3wqNQ68v.js`.
