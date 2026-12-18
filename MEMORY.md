@@ -1,6 +1,6 @@
 # MEMORY — Traningsapp (Re-Engineering von mcisolutions.de / MCI)
 
-Stand: 2026-12-18 ~22:35 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 136 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-CYiVYomV.js`, `/api/health` 200) · APK **v1.0.14 (versionCode 14, 6.657.103 B)** live mit Self-Update (`/app-version.json` Code 14 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
+Stand: 2026-12-18 ~22:50 CET · Branch `feat/app-core` (gepusht, Tree clean — siehe git log) · 137 Tests grün (10 Dateien) · Typecheck + Build grün · deployt live (Bundle `index-J54BJyJV.js`, `/api/health` 200) · APK **v1.0.15 (versionCode 15, 6.658.467 B)** live mit Self-Update (`/app-version.json` Code 15 + `/app-debug.apk` 200) · kein PR offen (feat/app-core → main noch anzulegen)
 
 **Regel (ab 14.12.2026, verbindlich in AGENTS.md):** Nach jeder UI/optischen Änderung sofort APK-Release (bump → apk:version → Tests/Typecheck/Build → cap sync → gradle assembleDebug mit JAVA_HOME=…/temurin-21.jdk/Contents/Home → rsync+compose-Deploy → scp + docker cp der APK nach `/app/dist/app-debug.apk`). Grund: User hatte mehrfach die stale APK auf dem Handy.
 
@@ -297,3 +297,13 @@ User-Wunsch: Lernfortschritt/Progression motivierender visualisieren (Screenshot
 - **UI:** neue `src/ui/ProgressCharts.tsx`, eingebaut in Workout.tsx Tab „Fortschritt“ (vor AdaptationPanel): Linien-Chart Kraftverlauf (e1RM) pro Übung mit Legende + Delta „+x kg“, Balken-Chart Volumen pro Woche (t), ACWR-Linie mit Sweet-Spot-Band 0,8–1,3 + Deload-Schwelle 1,3, Meilensteine-Liste. Reines SVG (viewBox 320×140, w-full) — skaliert auf 360 px, Farben MCI (primary #FF6B00, success #22C55E). API-Typen in src/api.ts (`ProgressResponse`, `getProgress`).
 - **Tests:** `tests/progress.test.ts` (3 Route-Tests mit Temp-DB: 12 Wochen-KPIs, e1RM-Punkte steigen mit Gewicht, Meilensteine [70,65,60] neueste zuerst). **136 Tests grün (10 Dateien)**, typecheck + build grün (Bundle `index-CYiVYomV.js`).
 - **Release:** bump 14 / 1.0.14 → build → cap sync → gradle assembleDebug (APK 6.657.103 B, enthält `index-CYiVYomV.js`) → rsync + scp .env + compose up -d --build → scp + docker cp APK. Live: app-version.json Code 14, app-debug.apk 200, /api/health ok, Homepage `index-CYiVYomV.js`.
+
+## Session 2026-12-18 (2) — Fortschritts-Charts überarbeitet nach User-Feedback (APK v1.0.15 / Code 15)
+
+Feedback zu v1.0.14-Screenshots: Meilensteine unordentlich (snake_case-IDs, abgeschnittene Namen), ACWR-Chart ohne Achsen/zu wenig Daten, Labels zu klein, Kraftverlauf wird bei mehr Übungen voll, Brzycki nicht erklärt.
+
+- **Meilensteine:** Name kommt jetzt robust aus der exercises-Tabelle (`COALESCE`-Fallback auf id) — Bug war: Name wurde nur aus liftRows (Sätze ≤10 Wdh) gelesen, Übungen wie Russian Twist (×20) fielen auf die id zurück. Layout: Name bricht um (kein truncate), rechts `kg × Wdh`-Badge + Datum als DD.MM.JJJJ, dezente Divider.
+- **Charts mit echten Achsen:** x-Achse (Datum MM-DD, fontSize 9) + y-Achse (Werte, fontSize 8, Gitterlinien, Achsenlinien sichtbar) in LineChart/BarChart/AcwrChart. Volumen pro Woche: Wert in t (fett, über dem Balken) + Satzzahl darunter, y-Max als „t“-Label. ACWR: ALLE 12 Wochen auf der x-Achse (Lücken statt Auslassung), y 0–2 mit Gitter, Sweet-Spot-Band + „1,3 Deload“-Linie, Punkt-Labels mit ACWR-Wert, erklärender Fließtext darunter (7d ÷ Ø 28d).
+- **Kraftverlauf bei vielen Übungen:** Chip-Leiste über dem Chart — Klick toggelt Übung aus/ein (inaktive Linien blass, Legende bleibt). Plus „i“-Info-Popover zu Brzycki: Formel `e1RM = Gewicht × 36 ÷ (37 − Wdh)`, Beispiel 70 kg × 5 → 78,8 kg, gültig bis ca. 10 Wdh, Quelle Brzycki, NSCA Journal 1993;15(2):64–66 (nicht PubMed-indexiert; per NSCA-Original zitiert).
+- **Tests:** progress.test.ts +1 (Meilenstein-Name ist lesbarer Name auch bei >10 Wdh). **137 Tests grün (10 Dateien)**, typecheck + build grün (Bundle `index-J54BJyJV.js`).
+- **Release:** bump 15 / 1.0.15 → build → cap sync → gradle (APK 6.658.467 B, enthält `index-J54BJyJV.js`) → rsync + .env + compose → scp + docker cp APK. Live: Code 15, APK 200, health ok, Homepage `index-J54BJyJV.js`.
